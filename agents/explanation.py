@@ -270,6 +270,8 @@ class ExplanationAgent:
         if not genes:
             return {}
         output_language = "Korean" if language == "ko" else "English"
+        # Lower-case name for running text ("breast cancer", not the title "Breast Cancer").
+        disease_name = self.primary_phenotype or self.disease_display_name.lower()
         try:
             raw = self.llm.chat(
                 [
@@ -285,8 +287,13 @@ class ExplanationAgent:
                             "Write one concise paragraph of no more than two sentences per gene and use only "
                             "that gene's supplied evidence. Do not restate its rank, contribution direction, "
                             "or membership in a top/bottom group. Use at most two citations per gene. "
-                            "Preserve valid numbered citations exactly. If evidence is absent, do not invent a "
-                            "biological or disease interpretation.\n"
+                            "Preserve valid numbered citations exactly. Every supplied gene must get a non-empty "
+                            f"disease_relevance. If a gene's studies are unrelated to {disease_name}, briefly say "
+                            f"what they report, with their citations, and that they do not link the gene to "
+                            f"{disease_name}; such studies are still useful context, so describe them rather than "
+                            "leaving the gene empty. Only if a gene has no evidence at all, say in one sentence that "
+                            f"no literature on it was found for this report. Never invent a biological or "
+                            "disease interpretation.\n"
                             f"Contribution section: {group_label}. Negative/lowering contributions mean that the "
                             "gene lowers this linear PRS relative to the other contributions in this model; do not "
                             "describe it as clinically protective.\n"
@@ -313,6 +320,37 @@ class ExplanationAgent:
             return output
         except Exception:
             return {}
+
+    def _draft_gene_group_with_retry(
+        self,
+        *,
+        group_label: str,
+        genes: list[dict[str, str]],
+        language: str,
+    ) -> dict[str, dict[str, str]]:
+        """Draft a gene group, asking once more for genes left out or returned empty.
+
+        A model can omit a gene from its JSON or return it with empty text
+        (Muse Glimmer did, for a gene whose retrieved studies were unrelated to
+        the disease). Genes still empty after the retry are left out of the
+        result; the caller shows an honest "could not be generated" line.
+        """
+        generated = self._generate_gene_group_sections(group_label=group_label, genes=genes, language=language)
+        missing = [
+            item for item in genes
+            if not (generated.get(item["gene"].upper()) or {}).get("disease_relevance", "").strip()
+        ]
+        if not missing:
+            return generated
+        logger.warning(
+            "[SUMMARY] model=%s returned no gene text for %d of %d genes; retrying once",
+            getattr(self.llm, "model", None), len(missing), len(genes),
+        )
+        retried = self._generate_gene_group_sections(group_label=group_label, genes=missing, language=language)
+        for gene_key, section in retried.items():
+            if section.get("disease_relevance", "").strip():
+                generated[gene_key] = section
+        return {key: value for key, value in generated.items() if value.get("disease_relevance", "").strip()}
 
     def _generate_integrated_view(
         self,
@@ -1543,7 +1581,7 @@ class ExplanationAgent:
                         "citation_rules": gene_citation_rules.get(gene, ""),
                         "evidence_context": gene_context_map.get(gene, ""),
                     })
-                generated = self._generate_gene_group_sections(
+                generated = self._draft_gene_group_with_retry(
                     group_label=group_label,
                     genes=evidence_inputs,
                     language=language,
@@ -1552,14 +1590,20 @@ class ExplanationAgent:
                 for gene in group_genes:
                     contribution = float(contribution_lookup.get(gene, 0.0))
                     gene_section = generated.get(gene.upper())
-                    if gene_section is None:
-                        gene_section = {
-                            "disease_relevance": (
-                                "현재 이 유전자에 대해 인용 가능한 문헌이 색인되어 있지 않습니다. 보완 검색은 백그라운드에서 진행됩니다."
-                                if language == "ko"
-                                else "No citable literature is currently indexed for this gene; fallback retrieval is running in the background."
-                            ),
-                        }
+                    generation_failed = gene in evidence_backed_genes and not (
+                        (gene_section or {}).get("disease_relevance", "").strip()
+                    )
+                    if generation_failed:
+                        # Not a finding: the gene has literature, but no text was
+                        # generated. Say so instead of claiming none is indexed.
+                        gene_section = {"disease_relevance": ui_label(language, "gene_summary_unavailable")}
+                    no_literature = gene_section is None and not generation_failed
+                    if no_literature:
+                        # The gene has no retrieved literature, so the model was
+                        # not asked about it. The old text ("fallback retrieval is
+                        # running in the background") was internal status that
+                        # never updated the report; say it from the reader's side.
+                        gene_section = {"disease_relevance": ui_label(language, "gene_literature_not_found")}
                     section_parts = [
                         f"### {gene}",
                         gene_section.get("disease_relevance", "").strip(),
@@ -1575,7 +1619,7 @@ class ExplanationAgent:
                         "disease_relevance": gene_section.get("disease_relevance", "").strip(),
                     })
                     takeaway = gene_section.get("disease_relevance", "").strip()
-                    if takeaway:
+                    if takeaway and not generation_failed and not no_literature:
                         gene_takeaways.append(f"{gene}: {takeaway}")
             mark_timing("gene_sections_total_s", gene_sections_started_at, "Gene evidence drafting", genes=len(target_genes), sections=2)
 
