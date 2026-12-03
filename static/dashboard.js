@@ -35,6 +35,12 @@ let renderedIndividualKey = "";
 let rareDetailSequence = 0;
 let pdfDownloadInProgress = false;
 const rareDetailItems = new Map();
+const stashedConversations = new Map(); // conversationKey -> chat nodes and session state
+let conversationBusy = false;
+let diseaseSwitchOptions = [];
+let diseaseSwitchRequestId = 0;
+const CONVERSATION_STORE_KEY = "xprs.dashboard.conversations";
+const STORED_CONVERSATION_LIMIT = 50;
 
 const LANGUAGE_PREFERENCE_KEY = "xprs.language";
 const THEME_PREFERENCE_KEY = "xprs.theme";
@@ -83,6 +89,11 @@ const UI_TEXT = {
     viewDisclaimer: "View Disclaimer",
     closeDisclaimer: "Close Disclaimer",
     cancelAction: "Cancel",
+    diseaseSwitchLabel: "Disease",
+    diseaseNotApplicable: "not applicable",
+    diseaseNoData: "no data",
+    conversationRestored: "Showing the earlier conversation for this disease. Generate Summary starts a new one.",
+    conversationExpired: "The earlier conversation for this disease is no longer available. Generate a new summary.",
     generateSummary: "Generate Summary",
     summaryLoading: "Generating Summary...",
     generateVisualizations: "Generate Visualizations",
@@ -157,6 +168,11 @@ const UI_TEXT = {
     viewDisclaimer: "고지 보기",
     closeDisclaimer: "고지 닫기",
     cancelAction: "취소",
+    diseaseSwitchLabel: "질환",
+    diseaseNotApplicable: "해당 없음",
+    diseaseNoData: "데이터 없음",
+    conversationRestored: "이 질환의 이전 대화를 표시합니다. XPRS 요약 생성을 누르면 새 대화를 시작합니다.",
+    conversationExpired: "이 질환의 이전 대화를 더 이상 불러올 수 없습니다. 요약을 새로 생성해 주세요.",
     generateSummary: "XPRS 요약 생성",
     summaryLoading: "요약 생성 중...",
     generateVisualizations: "시각화 생성",
@@ -352,6 +368,7 @@ function updateUIText() {
   syncDashboardNavigation();
   syncVisualizationControls();
   applyDiseaseMetadataToUI();
+  renderDiseaseSelector();
   restoreSelectedIndividual();
 }
 
@@ -1166,6 +1183,211 @@ function resetDashboardForIndividualChange() {
   rareDetailSequence = 0;
   resetConversationState();
   resetVisualizations();
+}
+
+// ----------------------------
+// Per-disease conversations
+// ----------------------------
+// Each (cohort, individual, disease) keeps its own conversation. Switching
+// disease on this page moves the chat's DOM nodes aside, so a switch back is
+// instant and keeps everything, including the backend-log boxes. Across page
+// loads, only the session id and the reference list (public paper metadata)
+// are kept in sessionStorage; the messages are fetched back from the server,
+// so no private K-PREDICT results are written to browser storage.
+
+function conversationKey(pid = currentIndividualId, disease = getActiveDiseaseSlug()) {
+  return `${getActiveCohortSlug()}|${pid || ""}|${disease}`;
+}
+
+function readStoredConversations() {
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(CONVERSATION_STORE_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_error) {
+    return {};
+  }
+}
+
+function writeStoredConversations(entries) {
+  // Keep only the most recently saved entries; insertion order is save order.
+  const keys = Object.keys(entries);
+  const trimmed = Object.fromEntries(
+    keys.slice(-STORED_CONVERSATION_LIMIT).map((key) => [key, entries[key]]),
+  );
+  try {
+    window.sessionStorage.setItem(CONVERSATION_STORE_KEY, JSON.stringify(trimmed));
+  } catch (_error) {
+    // Restoring after a reload is a convenience; the page works without it.
+  }
+}
+
+function rememberConversationSession(pid = currentIndividualId) {
+  if (!pid || !activeSessionId) return;
+  const entries = readStoredConversations();
+  const key = conversationKey(pid);
+  delete entries[key];
+  entries[key] = { sessionId: activeSessionId, references: currentReferences };
+  writeStoredConversations(entries);
+}
+
+function forgetConversationSession(key) {
+  const entries = readStoredConversations();
+  if (!(key in entries)) return;
+  delete entries[key];
+  writeStoredConversations(entries);
+}
+
+function stashCurrentConversation(pid = currentIndividualId) {
+  const chat = $("chat");
+  if (!pid || !chat || !hasConversationHistory()) return;
+  stashedConversations.set(conversationKey(pid), {
+    nodes: Array.from(chat.childNodes),
+    sessionId: activeSessionId,
+    summaryIndividualId: activeSummaryIndividualId,
+    references: currentReferences,
+  });
+  rememberConversationSession(pid);
+}
+
+function applyRestoredConversationState(pid, sessionId, references) {
+  activeSessionId = sessionId || null;
+  activeSummaryIndividualId = sessionId ? pid : null;
+  currentReferences = Array.isArray(references) ? references : [];
+  renderReferencesList(currentReferences);
+  updateExportButtons();
+}
+
+async function restoreConversation(pid = currentIndividualId) {
+  if (!pid) return false;
+  const key = conversationKey(pid);
+  const chat = $("chat");
+
+  const stashed = stashedConversations.get(key);
+  if (stashed && chat) {
+    stashedConversations.delete(key);
+    chat.replaceChildren(...stashed.nodes);
+    applyRestoredConversationState(pid, stashed.sessionId, stashed.references);
+    chat.scrollTop = chat.scrollHeight;
+    return true;
+  }
+
+  const stored = readStoredConversations()[key];
+  if (!stored?.sessionId) return false;
+  const params = new URLSearchParams({
+    individual_id: pid,
+    disease: getActiveDiseaseSlug(),
+    cohort: getActiveCohortSlug(),
+  });
+  let data;
+  try {
+    const res = await fetch(`/api/session/${encodeURIComponent(stored.sessionId)}/conversation?${params.toString()}`);
+    if (res.status === 404) {
+      forgetConversationSession(key);
+      if (key === conversationKey()) setStatus($("chat-status"), t("conversationExpired"));
+      return false;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (error) {
+    console.warn("Conversation restore failed:", error);
+    return false;
+  }
+  // The user may have switched disease or individual while this loaded, or
+  // started a new summary.
+  if (key !== conversationKey() || hasConversationHistory() || conversationBusy) return false;
+  const messages = Array.isArray(data.messages) ? data.messages : [];
+  if (!messages.length) return false;
+
+  for (const message of messages) {
+    if (message.role === "user") {
+      addMessage("user", message.content);
+    } else {
+      addMessage("bot", message.content, {
+        individualId: pid,
+        modelName: data.generation_model || activeModelName,
+      });
+    }
+  }
+  applyRestoredConversationState(pid, stored.sessionId, stored.references);
+  setStatus($("chat-status"), t("conversationRestored"));
+  return true;
+}
+
+function setConversationBusy(isBusy) {
+  conversationBusy = isBusy;
+  const select = $("disease-select");
+  if (select) select.disabled = isBusy;
+}
+
+function diseaseOptionLabel(item) {
+  const name = currentLanguage === "ko"
+    ? DISEASE_NAMES_KO[item.slug] || item.display_name || item.slug
+    : item.display_name || item.slug;
+  if (item.enabled === false) return `${name} (${t("diseaseNoData")})`;
+  if (item.available_for_individual === false) return `${name} (${t("diseaseNotApplicable")})`;
+  return name;
+}
+
+function renderDiseaseSelector() {
+  const wrapper = $("disease-switch");
+  const select = $("disease-select");
+  if (!wrapper || !select) return;
+  const selectable = diseaseSwitchOptions.filter(
+    (item) => item.enabled !== false && item.available_for_individual !== false,
+  );
+  // One selectable disease (the public cohort) needs no switch.
+  wrapper.hidden = selectable.length < 2;
+  select.replaceChildren(...diseaseSwitchOptions.map((item) => {
+    const option = document.createElement("option");
+    option.value = item.slug;
+    option.textContent = diseaseOptionLabel(item);
+    option.disabled = item.enabled === false || item.available_for_individual === false;
+    option.selected = item.slug === getActiveDiseaseSlug();
+    return option;
+  }));
+  select.disabled = conversationBusy;
+}
+
+async function loadDiseaseSelector(pid = currentIndividualId) {
+  if (!pid) return;
+  const requestId = ++diseaseSwitchRequestId;
+  try {
+    const data = await postJSON("/api/disease-risk-overview", {
+      individual_id: pid,
+      cohort: getActiveCohortSlug(),
+    });
+    if (requestId !== diseaseSwitchRequestId) return;
+    diseaseSwitchOptions = (Array.isArray(data.diseases) ? data.diseases : []).map((item) => ({
+      slug: item.slug,
+      display_name: item.display_name,
+      enabled: item.enabled,
+      available_for_individual: item.available_for_individual,
+    }));
+  } catch (error) {
+    console.warn("Disease list unavailable:", error);
+    if (requestId !== diseaseSwitchRequestId) return;
+    diseaseSwitchOptions = [];
+  }
+  renderDiseaseSelector();
+}
+
+async function switchDisease(slug) {
+  const pid = currentIndividualId;
+  if (!pid || !slug || slug === getActiveDiseaseSlug()) return;
+  if (conversationBusy) {
+    renderDiseaseSelector();
+    return;
+  }
+  const plotsWereShown = Boolean(currentDensityData || currentManhattanData);
+  stashCurrentConversation(pid);
+  setStatus($("chat-status"), "");
+  resetDashboardForIndividualChange();
+  currentDiseaseSlug = slug;
+  commitIndividualSelection(pid);
+  applyDiseaseMetadataToUI();
+  renderDiseaseSelector();
+  await Promise.all([loadIndividualEvidence(pid), restoreConversation(pid)]);
+  if (plotsWereShown && pid === currentIndividualId) ensureVisualizationsForIndividual(pid);
 }
 
 function getReferenceIdentity(ref) {
@@ -2571,13 +2793,20 @@ async function changeIndividual() {
   }
 
   const changed = pid !== currentIndividualId;
+  if (changed && conversationBusy) return;
+  if (changed) stashCurrentConversation(currentIndividualId);
   commitIndividualSelection(pid);
   clearLandingWarning();
   closeLandingModal(true);
   if (!changed) return;
 
+  setStatus($("chat-status"), "");
   resetDashboardForIndividualChange();
-  await loadIndividualEvidence(pid);
+  await Promise.all([
+    loadIndividualEvidence(pid),
+    restoreConversation(pid),
+    loadDiseaseSelector(pid),
+  ]);
 }
 
 // ----------------------------
@@ -2590,6 +2819,7 @@ async function generateSummary() {
   if (!pid) return;
 
   commitIndividualSelection(pid);
+  setConversationBusy(true);
   resetConversationState();
   currentLanguage = language;
   updateUIText();
@@ -2631,6 +2861,7 @@ async function generateSummary() {
       modelName: selectedGenerationModel || activeModelName,
     });
     renderReferencesList(currentReferences);
+    rememberConversationSession(pid);
     setStatus($("chat-status"), "");
   } catch (e) {
     const backendLogHtml = captureLoadingBubbleLogHtml();
@@ -2643,6 +2874,7 @@ async function generateSummary() {
     setStatus($("chat-status"), "");
   } finally {
     setLoading(false);
+    setConversationBusy(false);
   }
 }
   
@@ -2659,6 +2891,7 @@ async function sendFollowup() {
   $("user-input").value = "";
 
   $("send-btn").disabled = true;
+  setConversationBusy(true);
   
   setStatus($("chat-status"), "");
   showLoadingBubble();
@@ -2696,6 +2929,7 @@ async function sendFollowup() {
       individualId: pid,
       modelName: selectedGenerationModel || activeModelName,
     });
+    rememberConversationSession(pid);
   } catch (e) {
     console.error(e);
     const backendLogHtml = captureLoadingBubbleLogHtml();
@@ -2704,6 +2938,7 @@ async function sendFollowup() {
     addMessage("bot", `⚠️ Error: ${e.message}`, { individualId: pid, showModel: false });
   } finally {
     $("send-btn").disabled = false;
+    setConversationBusy(false);
     setStatus($("chat-status"), "");
   }
 }
@@ -2817,7 +3052,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     closeLandingModal(true);
     resetDashboardForIndividualChange();
     setStatus($("chat-status"), "");
-    await loadIndividualEvidence(initialIndividualId);
+    await Promise.all([
+      loadIndividualEvidence(initialIndividualId),
+      restoreConversation(initialIndividualId),
+      loadDiseaseSelector(initialIndividualId),
+    ]);
   } else {
     if (initialIndividualId) {
       openLandingModal();
@@ -2829,6 +3068,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("generate-visualizations-btn")?.addEventListener("click", generateVisualizations);
   $("header-generate-btn")?.addEventListener("click", generateSummary);
   $("send-btn").addEventListener("click", sendFollowup);
+  $("disease-select")?.addEventListener("change", (event) => {
+    void switchDisease(event.target.value);
+  });
   $("export-menu-btn")?.addEventListener("click", (e) => {
     e.stopPropagation();
     toggleExportMenu();
