@@ -422,8 +422,8 @@ class LocalReferenceMethodologyTests(unittest.TestCase):
 
         self.assertNotIn("From this report", result["Generated Answer"])
 
-    def test_dashboard_serves_katex_locally_with_required_assets(self):
-        html = (ROOT / "static" / "dashboard.html").read_text(encoding="utf-8")
+    def test_workspace_serves_katex_locally_with_required_assets(self):
+        html = (ROOT / "static" / "workspace.html").read_text(encoding="utf-8")
         vendor = ROOT / "static" / "vendor" / "katex"
 
         self.assertIn('/static/vendor/katex/katex.min.css', html)

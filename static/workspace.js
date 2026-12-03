@@ -741,3 +741,143 @@ function wireIndividualPicker() {
 }
 
 wireIndividualPicker();
+
+// Authors line in the abstract viewer: click toggles between one line and
+// the full author list (the title attribute holds the full list).
+document.addEventListener("click", (event) => {
+  const line = event.target.closest?.("#paper-body .paper-view__header .paper-meta:not(.paper-meta--secondary)");
+  if (!line) return;
+  const full = line.getAttribute("title") || "";
+  if (!line.dataset.shortText) line.dataset.shortText = line.textContent.trim();
+  const expand = !line.classList.contains("is-expanded");
+  line.classList.toggle("is-expanded", expand);
+  line.textContent = expand && full ? full : line.dataset.shortText;
+});
+
+// ----------------------------
+// PDF figures
+// ----------------------------
+// The PDF report embeds PNG versions of the workspace's own charts. These SVGs
+// carry their styling inline (no page CSS inside an <img>), always use the
+// light palette, and write the key figures into the image.
+const PDF_FONT = "Inter, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', Helvetica, Arial, sans-serif";
+
+function pdfDensitySvg(density) {
+  const xs = (density?.density?.x || []).map(Number);
+  const ys = (density?.density?.y || []).map(Number);
+  const value = Number(density?.prs_value);
+  if (xs.length < 2 || xs.length !== ys.length || !Number.isFinite(value)) return null;
+  const width = 900;
+  const plotTop = 20;
+  const base = 330;
+  const height = 430;
+  const xMin = xs[0];
+  const xMax = xs[xs.length - 1];
+  const yMax = Math.max(...ys) || 1;
+  const sx = (x) => 20 + ((x - xMin) / (xMax - xMin)) * (width - 40);
+  const sy = (y) => base - (y / yMax) * (base - plotTop - 20);
+  const points = xs.map((x, i) => [sx(x), sy(ys[i])]);
+  const path = (list) => list.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = (list) => (list.length ? `${path(list)} L${list[list.length - 1][0].toFixed(1)},${base} L${list[0][0].toFixed(1)},${base} Z` : "");
+  const markerX = Math.min(sx(xMax), Math.max(sx(xMin), sx(value)));
+  const after = xs.findIndex((x) => x >= value);
+  let markerDensity = ys[ys.length - 1];
+  if (after === 0) markerDensity = ys[0];
+  else if (after > 0) {
+    const t = (value - xs[after - 1]) / (xs[after] - xs[after - 1]);
+    markerDensity = ys[after - 1] + t * (ys[after] - ys[after - 1]);
+  }
+  const below = points.filter(([x]) => x <= markerX);
+  if (below.length) below.push([markerX, sy(markerDensity)]);
+  const ticks = niceTicks(xMin, xMax).map((tick) => `<text x="${sx(tick).toFixed(1)}" y="${base + 26}" font-size="17" fill="#6b7a88" text-anchor="middle">${escapeHtml(formatSigned(tick, Number.isInteger(tick) ? 0 : 1))}</text>`).join("");
+  const cohortSize = Array.isArray(density.cohort_prs) ? density.cohort_prs.length : null;
+  const figures = [
+    `${wt("densityPercentile")} ${formatWorkspacePercentile(Number(density.percentile))}`,
+    `${wt("densityZ")} ${formatSigned(value, 2)}`,
+    cohortSize ? `${wt("densityCohort")} ${cohortSize.toLocaleString()}` : "",
+  ].filter(Boolean).join("   ·   ");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${PDF_FONT}">
+    <rect width="${width}" height="${height}" fill="#ffffff"/>
+    <line x1="20" y1="${base}" x2="${width - 20}" y2="${base}" stroke="#c9d3dc" stroke-width="1.5"/>
+    <path d="${area(points)}" fill="#e6eef5"/>
+    <path d="${area(below)}" fill="#c9dbea"/>
+    <path d="${path(points)}" fill="none" stroke="#5b87b0" stroke-width="3"/>
+    <line x1="${markerX.toFixed(1)}" y1="${plotTop}" x2="${markerX.toFixed(1)}" y2="${base}" stroke="#d64541" stroke-width="4"/>
+    <circle cx="${markerX.toFixed(1)}" cy="${sy(markerDensity).toFixed(1)}" r="7" fill="#d64541"/>
+    ${ticks}
+    <text x="${width / 2}" y="${base + 54}" font-size="17" fill="#6b7a88" text-anchor="middle">${escapeHtml(density.x_label || "PRS")}</text>
+    <text x="${width / 2}" y="${height - 14}" font-size="21" font-weight="700" fill="#25343b" text-anchor="middle">${escapeHtml(figures)}</text>
+  </svg>`;
+  return { svg, width, height };
+}
+
+function pdfGeneChartSvg(ranking) {
+  const top = ranking?.top || [];
+  const bottom = ranking?.bottom || [];
+  if (!top.length && !bottom.length) return null;
+  const width = 900;
+  const rowHeight = 32;
+  const groupHeight = 38;
+  const nameWidth = 210;
+  const valueWidth = 110;
+  const trackLeft = nameWidth + 10;
+  const trackWidth = width - trackLeft - valueWidth - 10;
+  const center = trackLeft + trackWidth / 2;
+  const scale = Math.max(0, ...[...top, ...bottom].map((row) => Math.abs(Number(row.contribution)) || 0));
+  let y = 12;
+  const parts = [];
+  const group = (title, rows) => {
+    if (!rows.length) return;
+    parts.push(`<text x="0" y="${y + 24}" font-size="17" font-weight="800" fill="#6b7a88" letter-spacing="1">${escapeHtml(title.toUpperCase())}</text>`);
+    y += groupHeight;
+    rows.forEach((row) => {
+      const value = Number(row.contribution);
+      const length = scale > 0 ? Math.max(3, (Math.abs(value) / scale) * (trackWidth / 2)) : 0;
+      const x = value < 0 ? center - length : center;
+      const mid = y + rowHeight / 2;
+      parts.push(`<text x="0" y="${mid + 6}" font-size="18" font-weight="600" fill="#25343b">${escapeHtml(row.gene)}</text>`);
+      parts.push(`<rect x="${x.toFixed(1)}" y="${(mid - 9).toFixed(1)}" width="${length.toFixed(1)}" height="18" rx="3" fill="${value < 0 ? "#6b9ccc" : "#d9824a"}"/>`);
+      parts.push(`<text x="${width}" y="${mid + 6}" font-size="17" fill="#4a5a68" text-anchor="end">${escapeHtml(formatContribution(value))}</text>`);
+      y += rowHeight;
+    });
+    y += 6;
+  };
+  group(wt("genesHigh"), top);
+  group(wt("genesLow"), bottom);
+  const height = Math.round(y + 8);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${PDF_FONT}">
+    <rect width="${width}" height="${height}" fill="#ffffff"/>
+    <line x1="${center}" y1="40" x2="${center}" y2="${height - 6}" stroke="#c9d3dc" stroke-width="1.5"/>
+    ${parts.join("")}
+  </svg>`;
+  return { svg, width, height };
+}
+
+function svgToPngDataUrl(figure, scale = 2) {
+  if (!figure) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = figure.width * scale;
+      canvas.height = figure.height * scale;
+      const context = canvas.getContext("2d");
+      context.scale(scale, scale);
+      context.drawImage(image, 0, 0, figure.width, figure.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    image.onerror = () => resolve(null);
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(figure.svg)}`;
+  });
+}
+
+// Called by dashboard.js when the PDF report is downloaded.
+async function workspacePdfImages(pid) {
+  if (!pid) return { density: null, geneChart: null };
+  await Promise.all([loadDensity(pid), loadGeneRanking(pid)]);
+  const [density, geneChart] = await Promise.all([
+    svgToPngDataUrl(pdfDensitySvg(workspaceState.density.data)),
+    svgToPngDataUrl(pdfGeneChartSvg(workspaceState.genes.data)),
+  ]);
+  return { density, geneChart };
+}

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v=0.16.11" />
   <link rel="stylesheet" href="/static/dashboard.css?v=94" />
   <link rel="stylesheet" href="/static/rare_variant_detail.css?v=2" />
-  <link rel="stylesheet" href="/static/workspace.css?v=20" />
+  <link rel="stylesheet" href="/static/workspace.css?v=24" />
 </head>
 
 <body class="workspace-page">
@@ -106,21 +106,15 @@
               <span data-i18n="densityTitle">PRS Density</span>
             </div>
             <div class="viz-content">
-              <!-- Drawn by workspace.js as a static SVG; dashboard.js still
-                   renders its Plotly version into the hidden element below. -->
+              <!-- Drawn by workspace.js as a static SVG. -->
               <div id="workspace-density" class="ws-density">
                 <div class="viz-empty-state visualization-prompt"><span class="loading-spinner" aria-hidden="true"></span></div>
-              </div>
-              <div class="workspace-hidden-control" aria-hidden="true">
-                <div id="density-plot-placeholder"></div>
-                <div id="density-plot" class="plotly-box" style="display:none;"></div>
               </div>
             </div>
           </div>
 
           <!-- Top and bottom genes (workspace.js). The full Manhattan plot
-               opens in the overlay from the expand button; the inline plot
-               stays hidden because dashboard.js still renders into it. -->
+               opens in the overlay from the expand button. -->
           <div class="viz-card" id="workspace-genes-card">
             <div class="viz-title viz-title--with-action">
               <span id="workspace-genes-title">Top and bottom genes</span>
@@ -131,10 +125,6 @@
             <div class="viz-content">
               <div id="workspace-genes" class="ws-genes">
                 <div class="viz-empty-state visualization-prompt"><span class="loading-spinner" aria-hidden="true"></span></div>
-              </div>
-              <div class="workspace-hidden-control" aria-hidden="true">
-                <div id="manhattan-plot-placeholder"></div>
-                <div id="manhattan-plot" class="plotly-box" style="display:none;"></div>
               </div>
             </div>
           </div>
@@ -273,8 +263,8 @@
   <script src="/static/vendor/katex/katex.min.js?v=0.16.11"></script>
   <script src="/static/vendor/katex/contrib/auto-render.min.js?v=0.16.11"></script>
   <script src="/static/rare_variant_detail.js?v=3"></script>
-  <script src="/static/dashboard.js?v=118"></script>
-  <script src="/static/workspace.js?v=12"></script>
+  <script src="/static/dashboard.js?v=120"></script>
+  <script src="/static/workspace.js?v=14"></script>
 
 </body>
 </html>

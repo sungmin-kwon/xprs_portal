@@ -37,7 +37,7 @@ def export_pdf_report(req: ReportPdfRequest, request: Request):
     pdf_bytes = build_pdf_report(
         session=session,
         density_image_data=req.density_image_data,
-        manhattan_image_data=req.manhattan_image_data,
+        gene_chart_image_data=req.gene_chart_image_data,
     )
     model_tag = _model_filename_tag(session.get("generation_model"))
     filename = f"xprs_report_{disease_config.slug}_{req.individual_id}{model_tag}.pdf"

@@ -1388,8 +1388,8 @@ function syncCrossDiseaseHeatmapButton() {
   syncIndividualWorkspaceLink();
 }
 
-// Preview link to the individual-centred workspace for the selected
-// individual. The disease cards still open the per-disease dashboard.
+// Top-bar link to the individual workspace for the selected individual; the
+// disease cards open the same page with that disease selected.
 function syncIndividualWorkspaceLink() {
   const link = $("individual-workspace-link");
   if (!link) return;
@@ -1992,7 +1992,7 @@ function openDashboardForDisease(slug) {
     cohort: selectedCohortSlug,
     language: currentLanguage,
   });
-  window.location.href = `/dashboard?${params.toString()}`;
+  window.location.href = `/individual?${params.toString()}`;
 }
 
 window.addEventListener("DOMContentLoaded", async () => {

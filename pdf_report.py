@@ -31,6 +31,21 @@ def _decode_image_data(image_data: str | None) -> BytesIO | None:
         return None
 
 
+def _scaled_figure(image_io: BytesIO, max_width: float, max_height: float):
+    """Figure at the page width, keeping the image's own aspect ratio.
+
+    The density and gene charts have different proportions, so a fixed
+    height would stretch one of them.
+    """
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
+
+    pixel_width, pixel_height = ImageReader(image_io).getSize()
+    image_io.seek(0)
+    scale = min(max_width / pixel_width, max_height / pixel_height)
+    return Image(image_io, width=pixel_width * scale, height=pixel_height * scale)
+
+
 def _paragraph_text(
     text: str,
     cjk_font_name: str | None = None,
@@ -256,7 +271,7 @@ def resolve_fonts(language: str) -> FontConfig:
 def build_pdf_report(
     session: dict[str, Any],
     density_image_data: str | None,
-    manhattan_image_data: str | None,
+    gene_chart_image_data: str | None,
 ) -> bytes:
     try:
         from reportlab.lib import colors
@@ -587,10 +602,10 @@ def build_pdf_report(
     )
 
     density_image = _decode_image_data(density_image_data)
-    manhattan_image = _decode_image_data(manhattan_image_data)
+    gene_chart_image = _decode_image_data(gene_chart_image_data)
     figure_blocks: list[tuple[str, BytesIO | None]] = [
         (ui_label(report_language, "cohort_density_plot") or "Cohort Density Plot", density_image),
-        (ui_label(report_language, "individual_manhattan_plot") or "Individual Manhattan Plot", manhattan_image),
+        (ui_label(report_language, "top_bottom_genes_chart") or "Top and Bottom Genes", gene_chart_image),
     ]
 
     def add_ranked_gene_table(
@@ -750,7 +765,7 @@ def build_pdf_report(
         for label, image_io in figure_blocks:
             story.append(p(label, subheading_style))
             if image_io:
-                story.append(Image(image_io, width=doc.width, height=3.5 * inch))
+                story.append(_scaled_figure(image_io, doc.width, max_height=4.6 * inch))
             else:
                 story.append(p("Plot image was not provided for this export.", small_style))
             story.append(Spacer(1, 0.12 * inch))

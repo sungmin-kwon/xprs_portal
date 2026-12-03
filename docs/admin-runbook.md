@@ -77,8 +77,8 @@ Application startup complete
 curl -fsS http://127.0.0.1:9009/healthz
 curl -sS -o /dev/null -w 'landing HTTP %{http_code}\n' \
   http://127.0.0.1:9009/
-curl -sS -o /dev/null -w 'dashboard HTTP %{http_code}\n' \
-  http://127.0.0.1:9009/dashboard
+curl -sS -o /dev/null -w 'workspace HTTP %{http_code}\n' \
+  http://127.0.0.1:9009/individual
 ```
 
 Expected results are `{"status":"ok"}` and HTTP 200 for both pages. Also
