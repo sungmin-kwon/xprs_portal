@@ -187,7 +187,7 @@ class KPredictRuntimeTests(unittest.TestCase):
 
     def test_risk_profile_uses_percent_scale_without_exposing_demographics(self):
         profile = risk_profile(self.root, "breast_cancer", "KP-ABCDEF123456")
-        self.assertEqual(profile, {"percentile": 69.1, "prs_value": 1.25})
+        self.assertEqual(profile, {"percentile": 69.1, "prs_value": 0.5})
         self.assertNotIn("sex", profile)
 
     def test_risk_filter_uses_disease_percentiles_without_raw_scores(self):

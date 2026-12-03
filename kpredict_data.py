@@ -280,9 +280,13 @@ def risk_profile(root: Path, disease: str, individual_id: str) -> dict:
     record = row.iloc[0]
     if not bool(record["applicable"]):
         raise ValueError("This disease model is not applicable to the selected individual")
+    # The supplied raw PRS sits on a large, disease-specific offset (cohort means
+    # of roughly 95 to 183 with SDs below 1), so plots and the chatbot use the
+    # supplied z-score: the raw PRS standardised within the applicable cohort.
+    # This matches the public cohort, whose PRS file is already standardised.
     return {
         "percentile": float(record["percentile"]),
-        "prs_value": float(record["raw_prs"]),
+        "prs_value": float(record["z"]),
     }
 
 
@@ -364,7 +368,7 @@ def _representative_gene_contributions(
 @lru_cache(maxsize=32)
 def _density_curve(root_string: str, disease: str) -> tuple[list[float], list[float], list[float]]:
     risk = _risk(root_string, disease)
-    cohort = risk.loc[risk["applicable"].fillna(False), "raw_prs"].dropna().astype(float).to_numpy()
+    cohort = risk.loc[risk["applicable"].fillna(False), "z"].dropna().astype(float).to_numpy()
     if cohort.size < 2:
         return cohort.tolist(), [], []
     low, high = float(cohort.min()), float(cohort.max())
@@ -385,7 +389,7 @@ def density_data(root: Path, disease: str, individual_id: str) -> dict:
         "label": f"{percentile * 100:.2f}th percentile",
         "cohort_prs": cohort,
         "title": f"K-PREDICT risk density ({individual_id})",
-        "x_label": "PRS",
+        "x_label": "PRS (z-score)",
         "y_label": "Density",
     }
 
