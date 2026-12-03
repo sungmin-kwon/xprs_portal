@@ -41,6 +41,31 @@ const WORKSPACE_TEXT = {
     loading: "Loading…",
     loadFailed: "Could not load this individual's results.",
     selectIndividual: "Select an individual to begin.",
+    filterButton: "Filter",
+    filterDisease: "Disease",
+    filterBand: "Percentile band",
+    filterOrder: "Order",
+    filterRare: "Rare-variant status",
+    filterGene: "Gene with a panel finding",
+    filterApply: "Apply",
+    filterCancel: "Cancel",
+    filterClear: "Clear filter",
+    filterApplying: "Searching the cohort…",
+    filterFailed: "The filter could not be applied.",
+    filterNote: "Percentiles are positions within the applicable K-PREDICT cohort, not disease probabilities.",
+    filterSummary: (disease, band, extra, count) => `${disease} · ${band}${extra ? ` · ${extra}` : ""} · ${count}`,
+    filterActive: "Picker filter active",
+    bands: {
+      top_1: "Top 1%", top_5: "Top 5%", top_10: "Top 10%", top_25: "Top 25%", middle_50: "Middle 50%",
+      bottom_25: "Bottom 25%", bottom_10: "Bottom 10%", bottom_5: "Bottom 5%", bottom_1: "Bottom 1%",
+      all: "All applicable",
+    },
+    orders: { desc: "Highest first", asc: "Lowest first" },
+    rareStatuses: {
+      all: "Any", finding: "Any panel finding", alert: "Panel alert", carrier: "Carrier only", none: "No panel finding",
+    },
+    anyGene: "Any gene",
+    panelGeneOption: (gene, alerts, carriers) => `${gene} (${alerts} alert${alerts === 1 ? "" : "s"}, ${carriers} carrier${carriers === 1 ? "" : "s"})`,
   },
   ko: {
     titleSuffix: "개인 워크스페이스",
@@ -76,6 +101,31 @@ const WORKSPACE_TEXT = {
     loading: "불러오는 중…",
     loadFailed: "이 개인의 결과를 불러오지 못했습니다.",
     selectIndividual: "개인을 선택해 주세요.",
+    filterButton: "필터",
+    filterDisease: "질환",
+    filterBand: "백분위 구간",
+    filterOrder: "정렬",
+    filterRare: "희귀변이 상태",
+    filterGene: "패널 소견이 있는 유전자",
+    filterApply: "적용",
+    filterCancel: "취소",
+    filterClear: "필터 해제",
+    filterApplying: "코호트에서 검색하는 중…",
+    filterFailed: "필터를 적용하지 못했습니다.",
+    filterNote: "백분위는 적용 대상 K-PREDICT 코호트 내 상대적 위치이며, 발병 확률이 아닙니다.",
+    filterSummary: (disease, band, extra, count) => `${disease} · ${band}${extra ? ` · ${extra}` : ""} · ${count}명`,
+    filterActive: "목록 필터 적용 중",
+    bands: {
+      top_1: "상위 1%", top_5: "상위 5%", top_10: "상위 10%", top_25: "상위 25%", middle_50: "중간 50%",
+      bottom_25: "하위 25%", bottom_10: "하위 10%", bottom_5: "하위 5%", bottom_1: "하위 1%",
+      all: "전체 대상자",
+    },
+    orders: { desc: "높은 순", asc: "낮은 순" },
+    rareStatuses: {
+      all: "전체", finding: "패널 소견 있음", alert: "패널 주의 소견", carrier: "보인자 소견만", none: "패널 소견 없음",
+    },
+    anyGene: "모든 유전자",
+    panelGeneOption: (gene, alerts, carriers) => `${gene} (주의 ${alerts}, 보인자 ${carriers})`,
   },
 };
 
@@ -680,7 +730,8 @@ function setDisclaimerOpen(open) {
 
 function commitPickedIndividual() {
   if (!getSelectedIndividualId()) return;
-  void changeIndividual();
+  // A match from the picker filter opens on the disease that was searched.
+  void changeIndividual({ disease: pickerFilter.active?.disease || "" });
 }
 
 function wireIndividualPicker() {
@@ -741,6 +792,319 @@ function wireIndividualPicker() {
 }
 
 wireIndividualPicker();
+
+// ----------------------------
+// Picker filter (K-PREDICT)
+// ----------------------------
+// Narrows the picker's list by one disease's PRS percentile band and its
+// panel rare-variant findings (/api/kpredict/individual-risk-filter). The
+// filter stays active while moving between individuals, until cleared.
+const PICKER_FILTER_BANDS = {
+  top_1: [99, 100], top_5: [95, 100], top_10: [90, 100], top_25: [75, 100],
+  middle_50: [25, 75], bottom_25: [0, 25], bottom_10: [0, 10], bottom_5: [0, 5],
+  bottom_1: [0, 1], all: [0, 100],
+};
+
+const pickerFilter = {
+  active: null, // {disease, band, order, rareStatus, gene, matchingCount}
+  fullList: null, // the unfiltered list, restored on Clear
+  percentiles: new Map(), // individual ID -> percentile (0-100) for the filtered disease
+  panelGenes: new Map(), // disease slug -> panel gene rows
+  requestId: 0,
+};
+
+window.individualOptionLabel = (pid) => {
+  const percentile = pickerFilter.active ? pickerFilter.percentiles.get(pid) : undefined;
+  return Number.isFinite(percentile) ? `${pid}  ·  ${percentile.toFixed(1)}%` : pid;
+};
+
+function pickerFilterAvailable() {
+  return getActiveCohortSlug() === "kpredict";
+}
+
+// All registry diseases: the registry's `enabled` flag describes the public
+// cohort's models, while K-PREDICT carries every disease.
+function pickerFilterDiseases() {
+  return Object.values(diseaseRegistry || {});
+}
+
+function pickerFilterDefaults() {
+  const diseases = pickerFilterDiseases();
+  const current = getActiveDiseaseSlug();
+  return {
+    disease: diseases.some((item) => item.slug === current) ? current : diseases[0]?.slug || "",
+    band: "all",
+    order: "desc",
+    rareStatus: "all",
+    gene: "",
+  };
+}
+
+function filterSelect(id, entries, selected) {
+  const select = document.createElement("select");
+  select.id = id;
+  entries.forEach(([value, label]) => select.appendChild(new Option(label, value, false, value === selected)));
+  return select;
+}
+
+function filterField(labelText, control, wide = false) {
+  const label = document.createElement("label");
+  label.className = `ws-filter__field${wide ? " ws-filter__field--wide" : ""}`;
+  const span = document.createElement("span");
+  span.textContent = labelText;
+  label.append(span, control);
+  return label;
+}
+
+function renderPickerFilterForm(values) {
+  const form = $("picker-filter-form");
+  if (!form) return;
+  const diseaseSelect = filterSelect(
+    "picker-filter-disease",
+    pickerFilterDiseases().map((item) => [item.slug, workspaceDiseaseName(item)]),
+    values.disease,
+  );
+  const bandSelect = filterSelect("picker-filter-band", Object.entries(wt("bands")), values.band);
+  const orderSelect = filterSelect("picker-filter-order", Object.entries(wt("orders")), values.order);
+  const rareSelect = filterSelect("picker-filter-rare", Object.entries(wt("rareStatuses")), values.rareStatus);
+  const geneSelect = filterSelect("picker-filter-gene", [["", wt("anyGene")]], "");
+
+  const note = document.createElement("p");
+  note.className = "ws-filter__note";
+  note.textContent = wt("filterNote");
+  const status = document.createElement("p");
+  status.id = "picker-filter-status";
+  status.className = "ws-filter__status";
+  status.setAttribute("role", "status");
+  const actions = document.createElement("div");
+  actions.className = "ws-filter__actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.id = "picker-filter-cancel";
+  cancel.className = "ws-filter__btn";
+  cancel.textContent = wt("filterCancel");
+  const apply = document.createElement("button");
+  apply.type = "submit";
+  apply.id = "picker-filter-apply";
+  apply.className = "ws-filter__btn ws-filter__btn--primary";
+  apply.textContent = wt("filterApply");
+  actions.append(cancel, apply);
+
+  form.replaceChildren(
+    filterField(wt("filterDisease"), diseaseSelect, true),
+    filterField(wt("filterBand"), bandSelect),
+    filterField(wt("filterOrder"), orderSelect),
+    filterField(wt("filterRare"), rareSelect, true),
+    filterField(wt("filterGene"), geneSelect, true),
+    note,
+    status,
+    actions,
+  );
+  void loadPickerFilterGenes(values.disease, values.gene);
+}
+
+async function loadPickerFilterGenes(disease, selected = "") {
+  const select = $("picker-filter-gene");
+  if (!select || !disease) return;
+  let genes = pickerFilter.panelGenes.get(disease);
+  if (!genes) {
+    // Drop the previous disease's genes at once so they cannot be picked.
+    select.replaceChildren(new Option(wt("anyGene"), ""));
+    syncPickerFilterRareOptions();
+    try {
+      const response = await fetch(`/api/kpredict/panel-genes?${new URLSearchParams({ disease })}`);
+      if (!response.ok) return;
+      const data = await response.json();
+      genes = Array.isArray(data.genes) ? data.genes : [];
+      pickerFilter.panelGenes.set(disease, genes);
+    } catch (_error) {
+      return;
+    }
+  }
+  if ($("picker-filter-disease")?.value !== disease) return;
+  select.replaceChildren(
+    new Option(wt("anyGene"), ""),
+    ...genes.map((row) => new Option(wt("panelGeneOption", row.gene, row.alert_count, row.carrier_count), row.gene)),
+  );
+  select.value = genes.some((row) => row.gene === selected) ? selected : "";
+  syncPickerFilterRareOptions();
+}
+
+// "No panel finding" cannot be combined with a gene.
+function syncPickerFilterRareOptions() {
+  const status = $("picker-filter-rare");
+  const gene = $("picker-filter-gene")?.value || "";
+  const none = status?.querySelector('option[value="none"]');
+  if (!status || !none) return;
+  none.disabled = Boolean(gene);
+  if (gene && status.value === "none") status.value = "finding";
+}
+
+function readPickerFilterForm() {
+  return {
+    disease: $("picker-filter-disease")?.value || "",
+    band: $("picker-filter-band")?.value || "all",
+    order: $("picker-filter-order")?.value || "desc",
+    rareStatus: $("picker-filter-rare")?.value || "all",
+    gene: $("picker-filter-gene")?.value || "",
+  };
+}
+
+function isPickerFilterFormOpen() {
+  return !($("picker-filter-form")?.hidden ?? true);
+}
+
+function setPickerFilterFormOpen(open) {
+  const form = $("picker-filter-form");
+  if (!form) return;
+  if (open) {
+    if (!pickerFilterAvailable()) return;
+    renderPickerFilterForm(pickerFilter.active || pickerFilterDefaults());
+  } else {
+    pickerFilter.requestId += 1; // drop a search still in flight
+  }
+  form.hidden = !open;
+  document.querySelector(".ws-picker__panel")?.classList.toggle("is-filtering", open);
+  syncPickerFilterControls();
+  placePicker();
+  if (open) $("picker-filter-disease")?.focus();
+}
+
+function syncPickerFilterControls() {
+  const available = pickerFilterAvailable();
+  const active = Boolean(pickerFilter.active);
+  const toggle = $("picker-filter-toggle");
+  if (toggle) {
+    toggle.hidden = !available;
+    toggle.setAttribute("aria-expanded", String(isPickerFilterFormOpen()));
+    toggle.classList.toggle("is-active", active);
+  }
+  const toggleLabel = $("picker-filter-toggle-label");
+  if (toggleLabel) toggleLabel.textContent = wt("filterButton");
+
+  const summary = $("picker-filter-summary");
+  if (summary) summary.hidden = !active || isPickerFilterFormOpen();
+  const indicator = $("individual-filter-indicator");
+  if (indicator) {
+    indicator.hidden = !active;
+    indicator.title = wt("filterActive");
+  }
+  const clear = $("picker-filter-clear");
+  if (clear) {
+    clear.title = wt("filterClear");
+    clear.setAttribute("aria-label", wt("filterClear"));
+  }
+  if (!active) return;
+  const filter = pickerFilter.active;
+  const extra = [
+    filter.rareStatus !== "all" ? wt("rareStatuses")[filter.rareStatus] : "",
+    filter.gene,
+  ].filter(Boolean).join(" · ");
+  const text = wt(
+    "filterSummary",
+    workspaceDiseaseName(diseaseRegistry?.[filter.disease] || { slug: filter.disease }),
+    wt("bands")[filter.band],
+    extra,
+    filter.matchingCount.toLocaleString(),
+  );
+  const summaryText = $("picker-filter-summary-text");
+  if (summaryText) {
+    summaryText.textContent = text;
+    summaryText.title = text;
+  }
+}
+
+function setPickerList(ids) {
+  allIndividuals = ids;
+  individualSearchIndex = ids.map((pid) => ({ pid, searchValue: pid.toLowerCase() }));
+  renderedIndividualKey = "";
+  const search = $("individual-search");
+  if (search) search.value = "";
+  renderIndividualOptions(ids);
+}
+
+async function applyPickerFilter(event) {
+  event?.preventDefault();
+  if (!pickerFilterAvailable()) return;
+  const values = readPickerFilterForm();
+  const [minimum, maximum] = PICKER_FILTER_BANDS[values.band] || PICKER_FILTER_BANDS.all;
+  const status = $("picker-filter-status");
+  const apply = $("picker-filter-apply");
+  if (status) {
+    status.textContent = wt("filterApplying");
+    status.classList.remove("is-error");
+  }
+  if (apply) apply.disabled = true;
+  const requestId = ++pickerFilter.requestId;
+  const params = new URLSearchParams({
+    disease: values.disease,
+    percentile_min: String(minimum),
+    percentile_max: String(maximum),
+    order: values.order,
+    limit: "5000",
+    rare_status: values.rareStatus,
+    gene: values.gene,
+  });
+  try {
+    const response = await fetch(`/api/kpredict/individual-risk-filter?${params}`);
+    if (!response.ok) throw new Error(wt("filterFailed"));
+    const data = await response.json();
+    if (requestId !== pickerFilter.requestId) return;
+    const results = Array.isArray(data.results) ? data.results : [];
+    if (pickerFilter.fullList === null) pickerFilter.fullList = allIndividuals;
+    pickerFilter.percentiles = new Map(results.map((row) => [row.individual_id, Number(row.percentile)]));
+    pickerFilter.active = { ...values, matchingCount: Number(data.matching_count) || results.length };
+    setPickerList(results.map((row) => row.individual_id));
+    setPickerFilterFormOpen(false);
+    $("individual-search")?.focus();
+  } catch (error) {
+    if (requestId !== pickerFilter.requestId) return;
+    if (status) {
+      status.textContent = error.message || wt("filterFailed");
+      status.classList.add("is-error");
+    }
+  } finally {
+    if (apply) apply.disabled = false;
+  }
+}
+
+function clearPickerFilter() {
+  if (pickerFilter.fullList !== null) setPickerList(pickerFilter.fullList);
+  pickerFilter.fullList = null;
+  pickerFilter.active = null;
+  pickerFilter.percentiles = new Map();
+  if (currentIndividualId) selectIndividualById(currentIndividualId);
+  syncPickerFilterControls();
+  placePicker();
+  $("individual-search")?.focus();
+}
+
+function wirePickerFilter() {
+  $("picker-filter-toggle")?.addEventListener("click", () => setPickerFilterFormOpen(!isPickerFilterFormOpen()));
+  $("picker-filter-clear")?.addEventListener("click", clearPickerFilter);
+  const form = $("picker-filter-form");
+  form?.addEventListener("submit", applyPickerFilter);
+  form?.addEventListener("click", (event) => {
+    if (event.target.closest?.("#picker-filter-cancel")) setPickerFilterFormOpen(false);
+  });
+  form?.addEventListener("change", (event) => {
+    const id = event.target.id;
+    if (id === "picker-filter-disease") void loadPickerFilterGenes(event.target.value, "");
+    if (id === "picker-filter-gene") syncPickerFilterRareOptions();
+    if (id === "picker-filter-band") {
+      // Bottom bands read naturally from the lowest percentile up.
+      const order = $("picker-filter-order");
+      if (order) order.value = event.target.value.startsWith("bottom_") ? "asc" : "desc";
+    }
+  });
+  document.addEventListener("xprs:ui-text-updated", () => {
+    if (isPickerFilterFormOpen()) renderPickerFilterForm(readPickerFilterForm());
+    syncPickerFilterControls();
+  });
+  syncPickerFilterControls();
+}
+
+wirePickerFilter();
 
 // Authors line in the abstract viewer: click toggles between one line and
 // the full author list (the title attribute holds the full list).

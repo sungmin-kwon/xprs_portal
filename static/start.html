@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>XPRS Information Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Material+Symbols+Outlined:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/start.css?v=1" />
+</head>
+<body>
+  <header class="start-topbar">
+    <a class="start-brand" href="/" aria-label="XPRS Portal">
+      <span class="material-symbols-outlined" aria-hidden="true">biotech</span>
+    </a>
+    <span class="start-topbar__title" data-i18n="portalTitle">XPRS Information Portal</span>
+    <nav class="start-topbar__actions">
+      <a class="start-link" href="/about">
+        <span class="material-symbols-outlined" aria-hidden="true">info</span>
+        <span data-i18n="aboutXprs">About XPRS</span>
+      </a>
+      <button id="language-toggle" class="start-icon-btn" type="button">
+        <span class="material-symbols-outlined" aria-hidden="true">language</span>
+        <span id="language-toggle-label">EN</span>
+      </button>
+      <button id="theme-toggle" class="start-icon-btn" type="button">
+        <span class="material-symbols-outlined" aria-hidden="true" id="theme-toggle-icon">dark_mode</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="start-main">
+    <form id="start-form" class="start-card" novalidate>
+      <h1 data-i18n="chooseCohort">Choose a cohort</h1>
+      <p class="start-lead" data-i18n="startLead">Pick the cohort to work in. You choose an individual in the next step.</p>
+
+      <fieldset id="cohort-options" class="cohort-options" aria-label="Cohort">
+        <p class="start-loading" data-i18n="loadingCohorts">Loading cohorts...</p>
+      </fieldset>
+
+      <div id="access-block" class="access-block" hidden>
+        <label for="access-code" data-i18n="accessCode">Access code</label>
+        <div class="access-input">
+          <span class="material-symbols-outlined" aria-hidden="true">key</span>
+          <input id="access-code" type="password" autocomplete="current-password" spellcheck="false" placeholder="Enter access code" data-i18n-placeholder="accessCodePlaceholder">
+        </div>
+      </div>
+
+      <p id="start-status" class="start-status" role="alert" aria-live="polite"></p>
+
+      <button id="start-submit" class="start-submit" type="submit" disabled>
+        <span id="start-submit-label" data-i18n="openWorkspace">Open workspace</span>
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+      </button>
+    </form>
+  </main>
+
+  <script src="/static/start.js?v=1"></script>
+</body>
+</html>

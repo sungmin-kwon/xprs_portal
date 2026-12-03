@@ -1342,3 +1342,221 @@ body.workspace-page #paper-body .paper-view__header .paper-meta:not(.paper-meta-
 body.workspace-page #paper-body .paper-view__header .paper-meta.is-expanded:not(.paper-meta--secondary) {
   white-space: normal;
 }
+
+/* Cohort pill as the link back to the start page (cohort choice). */
+body.workspace-page .cohort-context-pill--link {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+body.workspace-page .cohort-context-pill--link:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+body.workspace-page .cohort-context-pill__swap {
+  margin-left: -0.1rem;
+  opacity: 0.7;
+}
+
+/* ---------- picker filter (K-PREDICT) ---------- */
+body.workspace-page .ws-picker__search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+body.workspace-page .ws-picker__search-row .landing-search-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+body.workspace-page .ws-filter-toggle {
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--panel-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: none;
+}
+
+body.workspace-page .ws-filter-toggle .material-symbols-outlined {
+  font-size: 17px;
+}
+
+body.workspace-page .ws-filter-toggle:hover,
+body.workspace-page .ws-filter-toggle[aria-expanded="true"],
+body.workspace-page .ws-filter-toggle.is-active {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+/* The panel widens while the filter fields are open; the list gets shorter. */
+body.workspace-page .ws-picker__panel.is-filtering {
+  width: 360px;
+}
+
+body.workspace-page .ws-picker__panel.is-filtering #individual-id {
+  height: 150px;
+  max-height: 150px;
+}
+
+body.workspace-page .ws-filter {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+body.workspace-page .ws-filter[hidden] {
+  display: none;
+}
+
+body.workspace-page .ws-filter__field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-filter__field--wide {
+  grid-column: 1 / -1;
+}
+
+body.workspace-page .ws-filter__field select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+body.workspace-page .ws-filter__note,
+body.workspace-page .ws-filter__status {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-filter__status:empty {
+  display: none;
+}
+
+body.workspace-page .ws-filter__status.is-error {
+  color: #b42318;
+}
+
+body.workspace-page .ws-filter__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+body.workspace-page .ws-filter__btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.workspace-page .ws-filter__btn--primary {
+  border-color: #27609d;
+  background: #27609d;
+  color: #ffffff;
+}
+
+body.workspace-page .ws-filter__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+body.workspace-page .ws-filter-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px 5px 8px;
+  border-radius: 8px;
+  background: var(--bg-light);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+body.workspace-page .ws-filter-summary[hidden] {
+  display: none;
+}
+
+body.workspace-page .ws-filter-summary > .material-symbols-outlined {
+  font-size: 16px;
+  color: var(--primary-color);
+}
+
+body.workspace-page .ws-filter-summary__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.workspace-page .ws-filter-summary__clear {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+body.workspace-page .ws-filter-summary__clear:hover {
+  color: var(--ink);
+  background: var(--panel-bg);
+}
+
+body.workspace-page .ws-filter-summary__clear .material-symbols-outlined {
+  font-size: 16px;
+}
+
+body.workspace-page .individual-filter-indicator {
+  font-size: 16px;
+  color: var(--primary-color);
+}
+
+body.workspace-page .individual-filter-indicator[hidden] {
+  display: none;
+}
+
+/* Matches carry " · 99.8%"; tabular digits keep the column steady. */
+body.workspace-page .ws-picker #individual-id {
+  font-variant-numeric: tabular-nums;
+}

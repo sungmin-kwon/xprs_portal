@@ -53,8 +53,7 @@ const UI_TEXT = {
   en: {
     portalTitle: "XPRS Information Portal – BREAST CANCER",
     aboutXprs: "About XPRS",
-    diseaseOverview: "Disease overview",
-    cohortAnalysis: "Cohort Analysis",
+    changeCohort: "Change cohort",
     breastCancerPortal: "Breast cancer portal",
     userEvaluation: "User evaluation survey",
     publicCohortLabel: "1000 Genomes (Public)",
@@ -132,8 +131,7 @@ const UI_TEXT = {
   ko: {
     portalTitle: "XPRS 정보 포털 – 유방암",
     aboutXprs: "XPRS 소개",
-    diseaseOverview: "질환 위험 개요",
-    cohortAnalysis: "코호트 분석",
+    changeCohort: "코호트 변경",
     breastCancerPortal: "유방암 포털",
     userEvaluation: "사용성 평가 설문",
     publicCohortLabel: "1000 Genomes (공개)",
@@ -302,10 +300,6 @@ function syncLanguageInUrl() {
 }
 
 function syncDashboardNavigation() {
-  const cohortAnalysisLink = $("cohort-analysis-link");
-  if (cohortAnalysisLink) {
-    cohortAnalysisLink.hidden = !isPrivatePreview();
-  }
   const overviewLink = $("overview-back-link");
   if (overviewLink) {
     const params = new URLSearchParams({
@@ -2468,6 +2462,12 @@ async function loadIndividuals() {
   const res = await fetch(`/api/individuals?${params.toString()}`);
   if (!res.ok) throw new Error(`Failed to load individuals: HTTP ${res.status}`);
   const data = await res.json();
+  if (data.enabled === false && getActiveCohortSlug() === "kpredict") {
+    // No K-PREDICT access cookie yet: the start page asks for the code.
+    const back = new URLSearchParams({ cohort: "kpredict", language: currentLanguage });
+    window.location.replace(`/?${back.toString()}`);
+    return;
+  }
   allIndividuals = Array.isArray(data.individuals) ? data.individuals : [];
   individualSearchIndex = allIndividuals.map((pid) => ({
     pid,
@@ -2612,7 +2612,10 @@ function renderIndividualOptions(
     visible.forEach((pid) => {
       const option = document.createElement("option");
       option.value = pid;
-      option.textContent = pid;
+      // The workspace's picker filter adds each match's percentile.
+      option.textContent = typeof window.individualOptionLabel === "function"
+        ? window.individualOptionLabel(pid)
+        : pid;
       fragment.appendChild(option);
     });
     sel.replaceChildren(fragment);
@@ -2784,20 +2787,31 @@ async function generateVisualizations() {
 // ----------------------------
 // Individual selection
 // ----------------------------
-async function changeIndividual() {
+// `disease` (optional) opens the individual on that disease, e.g. the one the
+// picker filter searched; click handlers pass an event, which is ignored.
+async function changeIndividual(options = {}) {
   const pid = getSelectedIndividualId();
   if (!pid) {
     showLandingWarning();
     return;
   }
 
+  const targetDisease = typeof options?.disease === "string" ? options.disease : "";
   const changed = pid !== currentIndividualId;
   if (changed && conversationBusy) return;
+  // Stash under the disease the conversation belongs to, before switching.
   if (changed) stashCurrentConversation(currentIndividualId);
+  if (changed && targetDisease && targetDisease !== getActiveDiseaseSlug()) {
+    currentDiseaseSlug = targetDisease;
+    applyDiseaseMetadataToUI();
+  }
   commitIndividualSelection(pid);
   clearLandingWarning();
   closeLandingModal(true);
-  if (!changed) return;
+  if (!changed) {
+    if (targetDisease) await switchDisease(targetDisease);
+    return;
+  }
 
   setStatus($("chat-status"), "");
   resetDashboardForIndividualChange();

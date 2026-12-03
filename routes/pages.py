@@ -13,7 +13,9 @@ PAGE_HEADERS = {
 
 @router.get("/")
 def home():
-    return FileResponse(STATIC_DIR / "home.html", headers=PAGE_HEADERS)
+    # Slim start page: cohort choice and K-PREDICT access only; everything
+    # about an individual happens in the workspace.
+    return FileResponse(STATIC_DIR / "start.html", headers=PAGE_HEADERS)
 
 
 @router.get("/dashboard")
