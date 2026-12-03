@@ -90,6 +90,13 @@ class PageResponseTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("no-store", response.headers["cache-control"])
 
+    def test_root_serves_the_start_page(self):
+        app = FastAPI()
+        app.include_router(pages.router)
+        body = TestClient(app).get("/").text
+        self.assertIn("/static/start.js", body)
+        self.assertIn('id="cohort-options"', body)
+
     def test_retired_dashboard_redirects_to_the_workspace(self):
         app = FastAPI()
         app.include_router(pages.router)

@@ -382,7 +382,7 @@ artifacts, and evaluation responses. It supplements review; it does not make
 private data safe to publish.
 
 After an update, perform a controlled restart and test the landing page,
-K-PREDICT access, one overview-to-dashboard navigation, summary generation, a
+K-PREDICT access, opening an individual in the workspace, summary generation, a
 reference-paper dialog, and PDF download.
 
 ## Troubleshooting guide
@@ -417,11 +417,11 @@ curl -fsS http://127.0.0.1:9009/api/health/rag
 ## Post-recovery smoke-test checklist
 
 - [ ] `/healthz` returns `{"status":"ok"}`.
-- [ ] Landing page and dashboard return HTTP 200.
-- [ ] 1000 Genomes overview loads its breast-cancer density view.
+- [ ] Start page (`/`) and workspace (`/individual`) return HTTP 200.
+- [ ] 1000 Genomes workspace loads its breast-cancer density view.
 - [ ] Current K-PREDICT fragment link establishes access.
-- [ ] K-PREDICT individual and disease selection loads overview cards.
-- [ ] Dashboard density, Manhattan, and rare-variant panes render.
+- [ ] K-PREDICT individual selection loads the disease list and traits.
+- [ ] Workspace density, top/bottom gene, and rare-variant panes render.
 - [ ] A summary can start and its progress stream remains connected.
 - [ ] A stored reference opens with title, journal, and abstract metadata.
 - [ ] PDF report download succeeds.

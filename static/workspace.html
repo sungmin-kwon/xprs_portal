@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v=0.16.11" />
   <link rel="stylesheet" href="/static/dashboard.css?v=94" />
   <link rel="stylesheet" href="/static/rare_variant_detail.css?v=2" />
-  <link rel="stylesheet" href="/static/workspace.css?v=24" />
+  <link rel="stylesheet" href="/static/workspace.css?v=26" />
 </head>
 
 <body class="workspace-page">
@@ -25,23 +25,17 @@
       <div class="header-inner simple-header">
         <div class="header-title-block">
           <div class="header-context-row">
-            <a id="overview-back-link" class="global-nav-link global-nav-link--back" href="/">
-              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-              <span data-i18n="diseaseOverview">Disease overview</span>
-            </a>
-            <span id="dashboard-cohort-label" class="cohort-context-pill">
+            <!-- The cohort pill doubles as the way back to the start page. -->
+            <a id="overview-back-link" class="cohort-context-pill cohort-context-pill--link" href="/" title="Change cohort" data-i18n-title="changeCohort">
               <span class="material-symbols-outlined" aria-hidden="true">groups</span>
               <span id="dashboard-cohort-label-text">1000 Genomes (Public)</span>
-            </span>
+              <span class="material-symbols-outlined cohort-context-pill__swap" aria-hidden="true">swap_horiz</span>
+            </a>
           </div>
           <h1><span class="workspace-title-portal">XPRS Information Portal</span> <span id="workspace-title-suffix" class="workspace-title-suffix">Individual workspace</span></h1>
         </div>
 
         <div class="header-session-bar">
-          <a id="cohort-analysis-link" class="global-nav-link" href="/cohort-analysis" hidden>
-            <span class="material-symbols-outlined" aria-hidden="true">analytics</span>
-            <span class="global-nav-link__label" data-i18n="cohortAnalysis">Cohort Analysis</span>
-          </a>
           <a class="global-nav-link" href="/about" title="About XPRS" data-i18n-title="aboutXprs">
             <span class="material-symbols-outlined" aria-hidden="true">info</span>
             <span class="global-nav-link__label" data-i18n="aboutXprs">About XPRS</span>
@@ -50,6 +44,7 @@
           <button id="individual-selector-btn" class="session-pill individual-selector-btn" type="button" aria-label="Change Individual" title="Change Individual">
             <span class="material-symbols-outlined individual-selector-icon" aria-hidden="true">person</span>
             <strong id="current-individual-label">—</strong>
+            <span id="individual-filter-indicator" class="material-symbols-outlined individual-filter-indicator" aria-hidden="true" hidden>filter_alt</span>
             <span class="material-symbols-outlined individual-selector-caret" aria-hidden="true">expand_more</span>
           </button>
           <div class="export-menu-wrap">
@@ -230,10 +225,26 @@
     <div id="landing-backdrop" class="landing-backdrop" hidden></div>
     <div class="landing-modal ws-picker__panel" role="dialog" aria-labelledby="landing-title">
       <h2 id="landing-title" class="ws-picker__title" data-i18n="landingTitle">Change Individual</h2>
+      <!-- K-PREDICT only: narrow the list by disease PRS band and panel findings.
+           Labels and options are filled in by workspace.js. -->
+      <form id="picker-filter-form" class="ws-filter" hidden></form>
+      <div id="picker-filter-summary" class="ws-filter-summary" hidden>
+        <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+        <span id="picker-filter-summary-text" class="ws-filter-summary__text"></span>
+        <button id="picker-filter-clear" class="ws-filter-summary__clear" type="button">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
       <div class="landing-picker" id="landing-picker">
-        <div class="landing-search-wrap">
-          <span class="material-symbols-outlined landing-search-icon" aria-hidden="true">search</span>
-          <input id="individual-search" type="text" data-i18n-placeholder="individualSearchPlaceholder" placeholder="Search Individual ID" autocomplete="off">
+        <div class="ws-picker__search-row">
+          <div class="landing-search-wrap">
+            <span class="material-symbols-outlined landing-search-icon" aria-hidden="true">search</span>
+            <input id="individual-search" type="text" data-i18n-placeholder="individualSearchPlaceholder" placeholder="Search Individual ID" autocomplete="off">
+          </div>
+          <button id="picker-filter-toggle" class="ws-filter-toggle" type="button" aria-expanded="false" aria-controls="picker-filter-form" hidden>
+            <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+            <span id="picker-filter-toggle-label">Filter</span>
+          </button>
         </div>
         <div class="landing-dropdown" id="individual-dropdown" hidden>
           <select id="individual-id" size="8"></select>
@@ -263,8 +274,8 @@
   <script src="/static/vendor/katex/katex.min.js?v=0.16.11"></script>
   <script src="/static/vendor/katex/contrib/auto-render.min.js?v=0.16.11"></script>
   <script src="/static/rare_variant_detail.js?v=3"></script>
-  <script src="/static/dashboard.js?v=120"></script>
-  <script src="/static/workspace.js?v=14"></script>
+  <script src="/static/dashboard.js?v=122"></script>
+  <script src="/static/workspace.js?v=15"></script>
 
 </body>
 </html>

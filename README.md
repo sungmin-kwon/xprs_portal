@@ -1,8 +1,8 @@
 # XPRS Portal
 
 XPRS Portal is a FastAPI application for exploring individual gene contributions
-to a polygenic risk score (PRS). It combines a multi-disease cohort overview,
-on-demand PRS visualizations, common- and rare-variant evidence, biomedical
+to a polygenic risk score (PRS). It combines an individual-centred, multi-disease
+workspace, PRS visualizations, common- and rare-variant evidence, biomedical
 literature, Open Targets associations, and an OpenRouter-powered explanatory
 chatbot.
 
@@ -43,28 +43,25 @@ when papers for the selected genes are available.
 
 ## Portal workflow
 
-- The **Disease Overview** compares an individual's available disease-specific
-  PRS percentiles. K-PREDICT cards also show disease-linked rare-variant alerts
-  and carrier findings without combining common- and rare-variant evidence into
-  an unsupported score. A **Traits** view shows the individual's continuous-trait
-  PRS (42 traits in the current K-PREDICT release), grouped by trait category and
-  coloured neutrally, since a high trait score is not a risk in itself.
-- **Find individuals** (Overview, K-PREDICT) filters the cohort by disease, PRS
-  percentile band, rare-variant status and panel gene. A finding drawer gives
-  the underlying ClinVar, consequence, confidence, allele-frequency and
-  disease-panel context, and, when configured, matching ClinGen Actionability
-  reports as references.
-- The **dashboard** generates the PRS density and gene-based Manhattan plots on
-  demand, lists the individual's rare-variant findings (K-PREDICT), and offers a
-  plain-language summary of the five strongest risk-increasing and five
-  strongest risk-lowering gene contributions, literature-backed follow-up chat,
-  and a downloadable detailed PDF report.
-- The K-PREDICT **Gene Heatmap** compares an individual's gene contributions
-  across diseases, as the difference from the cohort mean in cohort standard
-  deviations. Genes that share SNPs are merged into one row.
-- The protected **Cohort Analysis** page shows, for one disease, which genes carry
-  panel findings and where those individuals fall on the PRS distribution,
-  with the number in the top 10% next to the number expected by chance.
+- The **start page** (`/`) chooses the cohort and takes the K-PREDICT access
+  code; individuals are chosen in the workspace.
+- The **individual workspace** (`/individual`) lists every disease with the
+  individual's PRS percentile and rare-variant badges, and the continuous-trait
+  PRS (42 traits in the current K-PREDICT release, coloured neutrally, since a
+  high trait score is not a risk in itself). For the selected disease it shows
+  the cohort PRS density, the top and bottom gene contributions, the
+  rare-variant findings (K-PREDICT), a plain-language summary with
+  literature-backed follow-up chat (one conversation per disease), the
+  references, and a downloadable PDF report. Common- and rare-variant evidence
+  are never combined into one score.
+- The individual picker's **Filter** (K-PREDICT) narrows the list by one
+  disease's PRS percentile band, rare-variant status and panel gene, and opens
+  a match on that disease. A finding drawer gives the underlying ClinVar,
+  consequence, confidence, allele-frequency and disease-panel context, and, when
+  configured, matching ClinGen Actionability reports as references.
+- **Mothballed:** the K-PREDICT Cohort Analysis page (`/cohort-analysis`) and the
+  cross-disease gene heatmap (`/api/kpredict/cross-disease-gene-heatmap`) still
+  work but are no longer linked from the portal.
 - **About XPRS** summarises the published method and separates the views that
   come from XPRS from those the portal adds.
 
@@ -272,7 +269,7 @@ are written as mode-0600 JSON files under the ignored
 participant/session codes supplied in the form, but deliberately omit IP
 address and browser metadata.
 
-The overview, dashboard and About pages show a disabled survey icon as a
+The About page shows a disabled survey icon as a
 reminder that the study UI is deferred. Without `XPRS_EVALUATION_TOKEN`, the
 evaluation route returns 404.
 
@@ -383,11 +380,11 @@ are intentionally excluded from the public repository surface.
 
 ## API highlights
 
-- `GET /` — landing page
+- `GET /` — start page: cohort choice and K-PREDICT access code
 - `GET /about` — XPRS method summary
 - `GET /individual` — individual workspace: diseases, evidence, chatbot and references for one individual
 - `GET /dashboard` — retired; redirects to `/individual` with the same query
-- `GET /cohort-analysis` — protected K-PREDICT cohort analysis
+- `GET /cohort-analysis` — protected K-PREDICT cohort analysis (mothballed: kept working but no longer linked from the portal)
 - `GET /evaluation` — internal pilot survey; response submission is token-protected
 - `GET /api/cohorts` — cohort catalog
 - `GET /api/diseases` — ordered disease catalog
