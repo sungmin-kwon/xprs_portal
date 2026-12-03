@@ -385,7 +385,8 @@ are intentionally excluded from the public repository surface.
 
 - `GET /` — landing page
 - `GET /about` — XPRS method summary
-- `GET /dashboard` — disease-specific visualizations and chatbot
+- `GET /individual` — individual workspace: diseases, evidence, chatbot and references for one individual
+- `GET /dashboard` — retired; redirects to `/individual` with the same query
 - `GET /cohort-analysis` — protected K-PREDICT cohort analysis
 - `GET /evaluation` — internal pilot survey; response submission is token-protected
 - `GET /api/cohorts` — cohort catalog

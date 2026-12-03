@@ -100,4 +100,4 @@ class ReportPdfRequest(BaseModel):
     disease: str = "breast_cancer"
     language: str | None = None
     density_image_data: str | None = None
-    manhattan_image_data: str | None = None
+    gene_chart_image_data: str | None = None

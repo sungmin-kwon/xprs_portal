@@ -2091,24 +2091,6 @@ async function fetchDownload(url, options = {}, fallbackFilename = "download.bin
   throw lastError || new Error("Download failed");
 }
 
-async function capturePlotImage(containerId) {
-  const el = $(containerId);
-  if (!el || el.style.display === "none" || !window.Plotly?.toImage) return null;
-  try {
-    const width = Math.max(el.clientWidth || 900, 900);
-    const height = Math.max((el.clientHeight || 360) + 80, 440);
-    return await window.Plotly.toImage(el, {
-      format: "png",
-      width,
-      height,
-      scale: 2,
-    });
-  } catch (err) {
-    console.warn(`Failed to capture plot image for ${containerId}:`, err);
-    return null;
-  }
-}
-
 async function downloadPdfReport() {
   if (!activeSessionId || !activeSummaryIndividualId) {
     setStatus($("chat-status"), t("exportUnavailable"));
@@ -2120,17 +2102,16 @@ async function downloadPdfReport() {
   updateExportButtons();
   setStatus($("chat-status"), t("exportPdfLoading"));
   try {
-    if (!hasCurrentVisualizations(activeSummaryIndividualId)) {
-      try {
-        await loadPlotsForIndividual(activeSummaryIndividualId);
-      } catch (error) {
-        console.warn("PDF report will continue without unavailable plot images:", error);
+    // The figures are the workspace's density and top/bottom gene charts
+    // (workspace.js); the report is still produced if they are unavailable.
+    let images = { density: null, geneChart: null };
+    try {
+      if (typeof workspacePdfImages === "function") {
+        images = await workspacePdfImages(activeSummaryIndividualId);
       }
+    } catch (error) {
+      console.warn("PDF report will continue without unavailable plot images:", error);
     }
-    const [densityImage, manhattanImage] = await Promise.all([
-      capturePlotImage("density-plot"),
-      capturePlotImage("manhattan-plot"),
-    ]);
     const { blob, filename } = await fetchDownload("/api/report/pdf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2141,8 +2122,8 @@ async function downloadPdfReport() {
         individual_id: activeSummaryIndividualId,
         disease: getActiveDiseaseSlug(),
         language: currentLanguage,
-        density_image_data: densityImage,
-        manhattan_image_data: manhattanImage,
+        density_image_data: images.density,
+        gene_chart_image_data: images.geneChart,
       }),
     }, `xprs_report_${activeSummaryIndividualId}.pdf`);
     triggerBlobDownload(blob, filename);
@@ -2721,13 +2702,16 @@ async function loadPlotsForIndividual(pid, { force = false } = {}) {
         return payload;
       }
 
+      // The workspace draws its own density and gene charts from this data, so
+      // keep it even when the page has no inline Plotly containers.
+      currentDensityData = payload.density || null;
+      currentManhattanData = payload.manhattan || null;
+      syncVisualizationControls();
+      syncManhattanPopoutButton();
+
       try {
         const denPlot = $("density-plot");
-        if (denPlot) {
-          currentDensityData = payload.density;
-          // Remove the full-width prompt before Plotly measures its flex
-          // container. Otherwise prompt + plot split the first render in two.
-          syncVisualizationControls();
+        if (denPlot && currentDensityData) {
           denPlot.style.display = "block";
           await renderDensityPlotly(payload.density, "density-plot");
         }
@@ -2740,15 +2724,12 @@ async function loadPlotsForIndividual(pid, { force = false } = {}) {
 
       try {
         const manPlot = $("manhattan-plot");
-        if (manPlot) {
-          currentManhattanData = payload.manhattan;
-          syncVisualizationControls();
+        if (manPlot && currentManhattanData) {
           manPlot.style.display = "block";
           await renderManhattanPlotly(payload.manhattan, "manhattan-plot");
-          syncManhattanPopoutButton();
-          if ($("plot-overlay")?.classList.contains("is-open")) {
-            renderExpandedManhattanPlot();
-          }
+        }
+        if (currentManhattanData && $("plot-overlay")?.classList.contains("is-open")) {
+          renderExpandedManhattanPlot();
         }
       } catch (error) {
         console.warn("Manhattan render failed:", error);

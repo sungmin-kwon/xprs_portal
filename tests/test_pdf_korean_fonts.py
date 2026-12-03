@@ -99,7 +99,7 @@ class KoreanPdfFontTests(unittest.TestCase):
                 },
             },
             density_image_data=None,
-            manhattan_image_data=None,
+            gene_chart_image_data=None,
         )
         self.assertTrue(pdf.startswith(b"%PDF-"))
         self.assertGreater(len(pdf), 10_000)

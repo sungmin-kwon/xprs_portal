@@ -1,5 +1,5 @@
-from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, RedirectResponse
 
 from config import STATIC_DIR
 
@@ -17,8 +17,11 @@ def home():
 
 
 @router.get("/dashboard")
-def dashboard():
-    return FileResponse(STATIC_DIR / "dashboard.html", headers=PAGE_HEADERS)
+def dashboard(request: Request):
+    # The per-disease dashboard was retired in favour of the individual
+    # workspace; old links and bookmarks keep their query parameters.
+    query = request.url.query
+    return RedirectResponse(f"/individual?{query}" if query else "/individual", status_code=302)
 
 
 @router.get("/individual")

@@ -84,11 +84,20 @@ class PageResponseTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(pages.router)
         client = TestClient(app)
-        for path in ("/", "/dashboard", "/individual", "/about", "/cohort-analysis"):
+        for path in ("/", "/individual", "/about", "/cohort-analysis"):
             with self.subTest(path=path):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("no-store", response.headers["cache-control"])
+
+    def test_retired_dashboard_redirects_to_the_workspace(self):
+        app = FastAPI()
+        app.include_router(pages.router)
+        client = TestClient(app)
+        response = client.get("/dashboard?individual_id=HG00436&disease=breast_cancer", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "/individual?individual_id=HG00436&disease=breast_cancer")
+        self.assertEqual(client.get("/dashboard", follow_redirects=False).headers["location"], "/individual")
 
 
 class StaticSourceInvariantTests(unittest.TestCase):
