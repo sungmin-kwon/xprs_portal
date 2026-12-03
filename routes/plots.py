@@ -64,6 +64,57 @@ def plotdata_post(req: PlotsRequest, request: Request) -> dict:
     }
 
 
+GENE_RANKING_COUNT = 5
+
+
+def _ranked_gene_payload(frame) -> list[dict]:
+    return [
+        {"gene": str(row.Gene), "contribution": float(row.contribution)}
+        for row in frame.itertuples(index=False)
+    ]
+
+
+@router.post("/api/gene-ranking")
+def gene_ranking(req: PlotsRequest, request: Request) -> dict:
+    """Top and bottom genes by this individual's contribution.
+
+    Uses the same gene agent and selection as the chatbot summary, so the
+    workspace bar chart and the summary's gene tables list the same genes.
+    """
+    pid = req.individual_id
+    try:
+        cohort = get_cohort_config(req.cohort)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if cohort.slug == "kpredict":
+        root = require_kpredict_access(request)
+        if req.disease not in available_diseases(root):
+            raise HTTPException(status_code=404, detail="Disease data not found")
+        from agents.gene_importance import KPredictGeneImportanceAgent
+
+        gene_agent = KPredictGeneImportanceAgent(root, req.disease)
+    else:
+        try:
+            enabled_disease_config(req.disease)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        from runtime_agents import get_runtime_agents
+
+        gene_agent = get_runtime_agents()["gene_agent"]
+    try:
+        top, _ = gene_agent.get_top_genes(pid, top_n=GENE_RANKING_COUNT)
+        bottom = gene_agent.get_bottom_genes(pid, bottom_n=GENE_RANKING_COUNT)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {
+        "individual_id": pid,
+        "disease": req.disease,
+        "cohort": cohort.slug,
+        "top": _ranked_gene_payload(top),
+        "bottom": _ranked_gene_payload(bottom),
+    }
+
+
 @router.get("/api/paper")
 def get_paper(paper_id: str = Query(...), gene: str = Query(...)):
     if paper_id.startswith("local:"):

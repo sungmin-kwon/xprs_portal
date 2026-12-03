@@ -370,6 +370,7 @@ function updateUIText() {
   applyDiseaseMetadataToUI();
   renderDiseaseSelector();
   restoreSelectedIndividual();
+  announceDashboardEvent("ui-text-updated");
 }
 
 function applyDiseaseMetadataToUI() {
@@ -483,9 +484,24 @@ function commitIndividualSelection(pid) {
     cohort: getActiveCohortSlug(),
     language: currentLanguage,
   });
-  window.history.replaceState({}, "", `/dashboard?${params.toString()}`);
+  window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
   syncDashboardNavigation();
   syncVisualizationControls();
+  announceDashboardEvent("context-changed");
+}
+
+// Other page scripts (the individual workspace) listen for these instead of
+// patching this file's functions.
+function announceDashboardEvent(name) {
+  document.dispatchEvent(new CustomEvent(`xprs:${name}`, {
+    detail: {
+      individualId: currentIndividualId,
+      disease: getActiveDiseaseSlug(),
+      cohort: getActiveCohortSlug(),
+      language: currentLanguage,
+      busy: conversationBusy,
+    },
+  }));
 }
 
 function syncIndividualSearchDisplay(pid = getSelectedIndividualId()) {
@@ -764,6 +780,7 @@ function applyTheme(theme) {
   savePreference(THEME_PREFERENCE_KEY, currentTheme);
   document.body.classList.toggle("dark-theme", currentTheme === "dark");
   syncThemeButtons();
+  announceDashboardEvent("theme-changed");
   rerenderPlotsForTheme();
   restoreSelectedIndividual();
 }
@@ -1317,6 +1334,7 @@ function setConversationBusy(isBusy) {
   conversationBusy = isBusy;
   const select = $("disease-select");
   if (select) select.disabled = isBusy;
+  announceDashboardEvent("busy-changed");
 }
 
 function diseaseOptionLabel(item) {

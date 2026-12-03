@@ -21,6 +21,11 @@ def dashboard():
     return FileResponse(STATIC_DIR / "dashboard.html", headers=PAGE_HEADERS)
 
 
+@router.get("/individual")
+def individual_workspace():
+    return FileResponse(STATIC_DIR / "workspace.html", headers=PAGE_HEADERS)
+
+
 @router.get("/about")
 def about():
     return FileResponse(STATIC_DIR / "about.html", headers=PAGE_HEADERS)

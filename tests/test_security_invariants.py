@@ -84,7 +84,7 @@ class PageResponseTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(pages.router)
         client = TestClient(app)
-        for path in ("/", "/dashboard", "/about", "/cohort-analysis"):
+        for path in ("/", "/dashboard", "/individual", "/about", "/cohort-analysis"):
             with self.subTest(path=path):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 200)

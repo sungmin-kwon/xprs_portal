@@ -1,0 +1,1290 @@
+/* Individual workspace (/individual). Loaded after dashboard.css; every rule
+   is scoped to body.workspace-page so the per-disease dashboard is unchanged.
+
+   Layout target: no horizontal scrolling from 1536 CSS px wide (an FHD laptop
+   at 125% scaling). Below about 760 px of height the page scrolls vertically
+   instead of squeezing the columns. */
+
+body.workspace-page {
+  display: block;
+  height: auto;
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body.workspace-page .workspace-shell {
+  display: flex;
+  flex-direction: column;
+  height: max(100vh, 760px);
+}
+
+body.workspace-page header {
+  flex-shrink: 0;
+}
+
+body.workspace-page .header-inner {
+  padding: 10px 20px;
+}
+
+body.workspace-page .header-title-block h1 {
+  font-size: 1.35rem;
+}
+
+body.workspace-page .workspace-title-suffix {
+  color: var(--primary-color);
+  font-weight: 700;
+}
+
+body.workspace-page .workspace-title-suffix::before {
+  content: "— ";
+}
+
+body.workspace-page .workspace-hidden-control {
+  display: none;
+}
+
+body.workspace-page .ws-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+body.workspace-page .workspace-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #394b5f;
+}
+
+/* ---------- individual strip ---------- */
+body.workspace-page .workspace-strip {
+  flex-shrink: 0;
+  margin: 10px 16px 0;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+body.workspace-page .workspace-strip[hidden] {
+  display: none;
+}
+
+body.workspace-page .ws-strip__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+body.workspace-page .ws-strip__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: #2d67a8;
+  font-size: 20px;
+}
+
+body.workspace-page .ws-strip__id {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+body.workspace-page .ws-strip__chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.workspace-page .ws-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-light);
+  font-size: 12.5px;
+}
+
+body.workspace-page .ws-chip--high {
+  border-color: #f3c5bf;
+  background: #fff6f5;
+  color: #9f2f25;
+}
+
+body.workspace-page .ws-chip--alert {
+  border-color: #f3c5bf;
+  background: #fff1f0;
+  color: #b42318;
+  font-weight: 600;
+}
+
+/* ---------- four columns ---------- */
+body.workspace-page .workspace-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns:
+    clamp(260px, 16vw, 300px)
+    clamp(320px, 20vw, 370px)
+    minmax(0, 1fr)
+    clamp(250px, 15vw, 290px);
+  gap: 14px;
+  padding: 12px 16px 16px;
+  background: transparent;
+}
+
+body.workspace-page .workspace-col {
+  min-height: 0;
+  min-width: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: none;
+  padding: 0;
+}
+
+body.workspace-page .workspace-col__head {
+  padding: 12px 14px 8px;
+  flex-shrink: 0;
+}
+
+/* ---------- 1. disease list and traits ---------- */
+body.workspace-page .workspace-rail {
+  overflow-y: auto;
+}
+
+body.workspace-page .workspace-disease-list {
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body.workspace-page .ws-disease {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.workspace-page button.ws-disease:hover {
+  background: var(--bg-light);
+}
+
+body.workspace-page .ws-disease.is-active {
+  border-color: #9cc3e6;
+  background: var(--accent-soft);
+}
+
+body.workspace-page .ws-disease:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+body.workspace-page .ws-disease.is-unavailable {
+  cursor: default;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-disease__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.workspace-page .ws-disease__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.workspace-page .ws-disease__pct {
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.workspace-page .ws-disease__status {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+body.workspace-page .ws-disease__badges {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+body.workspace-page .ws-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #cfe0ee 0%, #e3e8ee 50%, #f3d6d2 100%);
+}
+
+body.workspace-page .ws-track__mark {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+}
+
+body.workspace-page .ws-badge {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+body.workspace-page .ws-badge--alert {
+  color: #b42318;
+  background: #fff1f0;
+  border: 1px solid #f3c5bf;
+}
+
+body.workspace-page .ws-badge--carrier {
+  color: #2d5f8a;
+  background: #eef5fb;
+  border: 1px solid #c9dced;
+}
+
+body.workspace-page .workspace-traits {
+  margin: 4px 8px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+body.workspace-page .workspace-traits .workspace-eyebrow {
+  padding: 0 6px 6px;
+}
+
+body.workspace-page .ws-trait-group__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.workspace-page .ws-trait-group__toggle:hover {
+  background: var(--bg-light);
+}
+
+body.workspace-page .ws-trait-group__caret {
+  width: 10px;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-trait-group__flag {
+  margin-left: auto;
+  font-size: 11px;
+  color: #b42318;
+  white-space: nowrap;
+}
+
+body.workspace-page .ws-trait-group__rows {
+  padding: 2px 6px 6px 22px;
+}
+
+body.workspace-page .ws-trait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+body.workspace-page .ws-trait__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.workspace-page .ws-trait__pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-trait__pct.is-tail {
+  color: #b42318;
+  font-weight: 700;
+}
+
+/* ---------- 2. evidence ---------- */
+body.workspace-page .workspace-evidence__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+body.workspace-page .workspace-evidence__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+body.workspace-page .workspace-evidence__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+body.workspace-page .workspace-evidence__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+body.workspace-page .workspace-evidence__body .viz-card {
+  flex-shrink: 0;
+  min-height: auto;
+}
+
+body.workspace-page .workspace-evidence__body .plotly-box {
+  height: 190px;
+  min-height: 190px;
+}
+
+body.workspace-page .workspace-evidence__body #manhattan-plot {
+  height: 210px;
+  min-height: 210px;
+}
+
+body.workspace-page .workspace-evidence__body .viz-empty-state {
+  min-height: 120px;
+}
+
+body.workspace-page #viz-status:empty {
+  display: none;
+}
+
+/* ---------- 3. chat ---------- */
+body.workspace-page .workspace-chat {
+  height: auto;
+}
+
+body.workspace-page .ws-chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.workspace-page .ws-chat-title-row h2 {
+  flex: none;
+}
+
+/* Disease the current conversation belongs to, shown next to the title. */
+body.workspace-page .ws-chat-disease {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e3edf7;
+  color: #24527a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+body.workspace-page .ws-chat-disease[hidden] {
+  display: none;
+}
+
+body.workspace-page.dark-theme .ws-chat-disease {
+  background: #1d3247;
+  color: #b9d4ee;
+}
+
+body.workspace-page .workspace-chat #chat {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---------- 4. references ---------- */
+body.workspace-page .workspace-refs {
+  height: auto;
+  gap: 0;
+}
+
+body.workspace-page .workspace-refs .panel {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+body.workspace-page #refs-panel {
+  flex: 0 0 42%;
+  border-bottom: 1px solid var(--border);
+}
+
+body.workspace-page #paper-panel {
+  flex: 1 1 0;
+}
+
+body.workspace-page #refs-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.6rem;
+}
+
+body.workspace-page #paper-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.8rem;
+}
+
+/* ---------- dark theme ---------- */
+body.workspace-page.dark-theme .workspace-eyebrow {
+  color: #b7c6d6;
+}
+
+body.workspace-page.dark-theme .ws-disease.is-active {
+  border-color: #3d6c95;
+}
+
+body.workspace-page.dark-theme .ws-chip--high,
+body.workspace-page.dark-theme .ws-chip--alert,
+body.workspace-page.dark-theme .ws-badge--alert {
+  background: rgba(244, 125, 115, 0.14);
+  border-color: rgba(244, 125, 115, 0.4);
+  color: #f6a39b;
+}
+
+body.workspace-page.dark-theme .ws-badge--carrier {
+  background: rgba(91, 169, 224, 0.14);
+  border-color: rgba(91, 169, 224, 0.4);
+  color: #9ccbec;
+}
+
+body.workspace-page.dark-theme .ws-track {
+  background: linear-gradient(90deg, #22415c 0%, #2c3744 50%, #5a2f2c 100%);
+}
+
+/* ---------- fixes after the first render ---------- */
+body.workspace-page .ws-disease {
+  align-items: stretch;
+}
+
+body.workspace-page .ws-disease__line {
+  width: 100%;
+}
+
+body.workspace-page .workspace-chat .panel-header,
+body.workspace-page .workspace-refs .panel-header {
+  padding: 12px 14px 10px;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+body.workspace-page .workspace-chat .chatbot-heading {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+body.workspace-page .workspace-chat .chatbot-badge {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+body.workspace-page .workspace-chat .chatbot-heading-copy h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+body.workspace-page .workspace-refs .panel-header h2 {
+  margin: 0;
+}
+
+body.workspace-page .workspace-refs .panel,
+body.workspace-page .workspace-refs {
+  background: var(--panel-bg);
+}
+
+/* Chat thread spacing: the per-disease dashboard pads the chat column itself;
+   here the column has no padding, so the thread carries it. */
+body.workspace-page .workspace-chat #chat {
+  padding: 14px 16px 16px;
+}
+
+body.workspace-page .workspace-chat .input-area {
+  margin: 0 16px 14px;
+}
+
+/* Trait rows: name and percentile on the first line, the percentile track
+   under them. Long names (up to ~41 characters) wrap instead of being cut. */
+body.workspace-page .ws-trait {
+  grid-template-columns: minmax(0, 1fr) 38px;
+  grid-template-areas:
+    "name pct"
+    "track track";
+  row-gap: 4px;
+  padding: 4px 0 5px;
+}
+
+body.workspace-page .ws-trait__name {
+  grid-area: name;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.3;
+}
+
+body.workspace-page .ws-trait__pct {
+  grid-area: pct;
+  align-self: start;
+}
+
+body.workspace-page .ws-trait__track {
+  grid-area: track;
+  height: 3px;
+}
+
+body.workspace-page .ws-trait__track .ws-track__mark {
+  top: -3px;
+  height: 9px;
+}
+
+/* Disease list pinned at the top of the first column; only the trait groups
+   scroll, so opening a long group never pushes the diseases out of view. */
+body.workspace-page .workspace-rail {
+  overflow: hidden;
+}
+
+body.workspace-page .workspace-rail .workspace-disease-list {
+  flex-shrink: 0;
+}
+
+body.workspace-page .workspace-rail .workspace-traits {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 0 0 8px;
+  padding: 0 8px 12px 0;
+}
+
+body.workspace-page .workspace-rail .workspace-traits .workspace-eyebrow {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 10px 6px 6px;
+  background: var(--panel-bg);
+}
+
+/* Denser chat thread for the four-column layout (the per-disease dashboard
+   keeps 15 px). */
+body.workspace-page .workspace-chat .msg-row {
+  margin-bottom: 12px;
+}
+
+body.workspace-page .workspace-chat .msg-bubble {
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 12px 14px;
+}
+
+body.workspace-page .workspace-chat .msg-row.bot-row > .msg-bubble {
+  width: calc(100% - 1.5rem);
+  max-width: calc(100% - 1.5rem);
+}
+
+body.workspace-page .workspace-chat .msg-bubble p,
+body.workspace-page .workspace-chat .msg-bubble ul,
+body.workspace-page .workspace-chat .msg-bubble ol {
+  margin: 8px 0;
+}
+
+body.workspace-page .workspace-chat .msg-bubble li + li {
+  margin-top: 3px;
+}
+
+body.workspace-page .workspace-chat .msg-bubble h2,
+body.workspace-page .workspace-chat .msg-bubble h3,
+body.workspace-page .workspace-chat .msg-bubble h4 {
+  font-size: 16px;
+  line-height: 1.35;
+  margin: 14px 0 6px;
+}
+
+body.workspace-page .workspace-chat .msg-bubble > :first-child,
+body.workspace-page .workspace-chat .msg-bubble > .msg-individual-id + * {
+  margin-top: 0;
+}
+
+body.workspace-page .workspace-chat .msg-bubble > :last-child {
+  margin-bottom: 0;
+}
+
+body.workspace-page .workspace-chat .msg-individual-id {
+  margin-bottom: 6px;
+}
+
+body.workspace-page .workspace-chat .msg-model-label {
+  margin-top: 8px;
+}
+
+/* ---------- references and abstract viewer, denser for the narrow column ---------- */
+body.workspace-page .workspace-refs .panel-header {
+  padding: 10px 12px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: none;
+}
+
+body.workspace-page .workspace-refs .panel-header h2 {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+body.workspace-page .workspace-refs .refs-badge {
+  padding: 2px 8px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+body.workspace-page #refs-body {
+  padding: 2px 10px 10px !important;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+body.workspace-page .workspace-refs .ref-item {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+}
+
+body.workspace-page .workspace-refs .ref-item.active {
+  padding-left: 10px;
+}
+
+body.workspace-page .workspace-refs .ref-link {
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+body.workspace-page .workspace-refs .ref-meta {
+  margin-top: 4px;
+  gap: 4px;
+  row-gap: 3px;
+  font-size: 11.5px;
+}
+
+body.workspace-page .workspace-refs .ref-phenotype {
+  padding: 0 6px;
+}
+
+/* The title, abstract and links scroll together: pinning the title and the
+   link buttons left no room for the abstract in this column. */
+body.workspace-page #paper-body {
+  display: block;
+  overflow-y: auto;
+  padding: 4px 12px 12px !important;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.workspace-page #paper-body .paper-view,
+body.workspace-page #paper-body .paper-view__body {
+  display: block;
+}
+
+body.workspace-page #paper-body .paper-abstract-scroll {
+  overflow: visible;
+  padding-top: 0;
+}
+
+body.workspace-page #paper-body .paper-title {
+  font-size: 13.5px;
+  line-height: 1.3;
+  margin: 0 0 4px;
+}
+
+body.workspace-page #paper-body .paper-meta {
+  font-size: 12px;
+  margin: 0 0 3px;
+}
+
+body.workspace-page #paper-body .paper-divider {
+  margin: 8px 0;
+}
+
+body.workspace-page #paper-body .paper-abstract {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.workspace-page #paper-body .paper-view__footer {
+  margin-top: 10px;
+  padding-top: 0;
+}
+
+body.workspace-page #paper-body .paper-links {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+body.workspace-page #paper-body .paper-link {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+body.workspace-page .workspace-refs .ref-link {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+body.workspace-page .workspace-refs .ref-meta {
+  margin-top: 3px;
+  row-gap: 1px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+body.workspace-page .workspace-refs .ref-publication-line {
+  column-gap: 4px;
+  row-gap: 0;
+}
+
+/* ---------- stable layout while data loads ---------- */
+/* Each block reserves its final height up front so later data does not push
+   the columns around: the header (icon font swap), the individual strip
+   (filled after the overview request) and the plot placeholders (replaced by
+   190/210 px plots). Heights were measured at 1536x740. */
+body.workspace-page > .app-shell > header,
+body.workspace-page header {
+  min-height: 88px;
+  box-sizing: border-box;
+}
+
+body.workspace-page .workspace-strip {
+  min-height: 52px;
+  box-sizing: border-box;
+}
+
+body.workspace-page .workspace-evidence__body #density-plot-placeholder {
+  min-height: 190px;
+}
+
+body.workspace-page .workspace-evidence__body #manhattan-plot-placeholder {
+  min-height: 210px;
+}
+
+/* Disease name always on its own line, percentile and panel badges below it,
+   so the heading looks the same for short and long disease names. The badge
+   row keeps its height while empty so the plots below do not move. */
+body.workspace-page .workspace-evidence__head {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+body.workspace-page .workspace-evidence__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 18px;
+}
+
+/* ---------- individual picker: dropdown under the header button ---------- */
+/* The overlay box itself is only a positioned container: no backdrop, no blur. */
+body.workspace-page .landing-overlay.ws-picker {
+  inset: auto;
+  padding: 0;
+  z-index: 120;
+}
+
+body.workspace-page.modal-active .content-wrapper {
+  filter: none;
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+  user-select: auto;
+}
+
+body.workspace-page .ws-picker__panel {
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  max-height: none;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  box-shadow: 0 14px 36px rgba(41, 67, 78, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
+}
+
+body.workspace-page .ws-picker__title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-picker #individual-search {
+  padding: 8px 10px 8px 34px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+body.workspace-page .ws-picker .landing-search-icon {
+  left: 10px;
+  font-size: 18px;
+}
+
+/* The list is always shown inside the dropdown instead of opening a second dropdown. */
+body.workspace-page .ws-picker .landing-dropdown,
+body.workspace-page .ws-picker .landing-dropdown[hidden] {
+  position: static;
+  display: block;
+  padding: 4px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(113, 124, 130, 0.08);
+}
+
+body.workspace-page .ws-picker #individual-id {
+  min-height: 0;
+  height: 232px;
+  max-height: 232px;
+  width: 100%;
+  font-size: 13.5px;
+}
+
+body.workspace-page .ws-picker #individual-id option {
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+
+body.workspace-page .ws-picker__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body.workspace-page .ws-picker .landing-record-count {
+  font-size: 10.5px;
+}
+
+body.workspace-page .ws-picker .landing-warning:empty {
+  display: none;
+}
+
+/* ---------- clinical disclaimer, opened from the individual bar ---------- */
+body.workspace-page .ws-strip__disclaimer-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body.workspace-page .ws-strip__disclaimer-btn:hover,
+body.workspace-page .ws-strip__disclaimer-btn[aria-expanded="true"] {
+  background: var(--bg-light);
+  color: var(--ink);
+}
+
+body.workspace-page .ws-strip__disclaimer-btn .material-symbols-outlined {
+  font-size: 16px;
+}
+
+body.workspace-page .ws-disclaimer {
+  position: fixed;
+  z-index: 120;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-bg);
+  box-shadow: 0 14px 36px rgba(41, 67, 78, 0.18);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.workspace-page .ws-disclaimer[hidden] {
+  display: none;
+}
+
+body.workspace-page .ws-disclaimer h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+body.workspace-page .ws-picker__panel button[hidden] {
+  display: none !important;
+}
+
+body.workspace-page .ws-picker .landing-record-count {
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* Disclaimer button: warning triangle only; the label is in the tooltip. */
+body.workspace-page .ws-strip__disclaimer-btn {
+  padding: 4px;
+  color: #b7791f;
+}
+
+body.workspace-page .ws-strip__disclaimer-btn .material-symbols-outlined {
+  font-size: 22px;
+}
+
+body.workspace-page.dark-theme .ws-strip__disclaimer-btn {
+  color: #e0a84a;
+}
+
+/* ---------- top and bottom genes (replaces the inline Manhattan plot) ---------- */
+body.workspace-page .ws-genes {
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+body.workspace-page .ws-genes .viz-empty-state {
+  flex: 1;
+}
+
+body.workspace-page .ws-genes__group {
+  margin: 4px 0 1px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-genes__group:first-child {
+  margin-top: 0;
+}
+
+body.workspace-page .ws-gene {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 50px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+body.workspace-page .ws-gene__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+}
+
+/* Zero sits in the middle; positive bars grow right, negative bars grow left. */
+body.workspace-page .ws-gene__track {
+  position: relative;
+  height: 10px;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+}
+
+body.workspace-page .ws-gene__bar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 2px;
+}
+
+body.workspace-page .ws-gene__bar--pos {
+  left: 50%;
+  background: #d9824a;
+}
+
+body.workspace-page .ws-gene__bar--neg {
+  right: 50%;
+  background: #6b9ccc;
+}
+
+body.workspace-page .ws-gene__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-genes__note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-gene {
+  grid-template-columns: 92px minmax(0, 1fr) 46px;
+}
+
+/* ---------- PRS density as a static SVG (replaces the inline Plotly plot) ---------- */
+body.workspace-page .ws-density {
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+}
+
+body.workspace-page .ws-density .viz-empty-state {
+  flex: 1;
+}
+
+body.workspace-page .ws-density__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+body.workspace-page .ws-density__axis {
+  stroke: #d5dde4;
+  stroke-width: 1;
+}
+
+body.workspace-page .ws-density__area {
+  fill: #e6eef5;
+}
+
+body.workspace-page .ws-density__below {
+  fill: #c9dbea;
+}
+
+body.workspace-page .ws-density__curve {
+  fill: none;
+  stroke: #5b87b0;
+  stroke-width: 1.5;
+}
+
+body.workspace-page .ws-density__marker {
+  stroke: #d64541;
+  stroke-width: 2;
+}
+
+body.workspace-page .ws-density__dot {
+  fill: #d64541;
+}
+
+body.workspace-page .ws-density__tick {
+  font-size: 9.5px;
+  fill: #8a97a3;
+}
+
+body.workspace-page .ws-density__metrics {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+
+body.workspace-page .ws-density__metrics div {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-density__metrics b {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.workspace-page.dark-theme .ws-density__axis { stroke: #34465a; }
+body.workspace-page.dark-theme .ws-density__area { fill: #1c2b3a; }
+body.workspace-page.dark-theme .ws-density__below { fill: #2b4762; }
+body.workspace-page.dark-theme .ws-density__curve { stroke: #8fb6db; }
+body.workspace-page.dark-theme .ws-density__tick { fill: #8797a8; }
+
+/* Badge row only takes space when the disease has rare-variant panel badges. */
+body.workspace-page .workspace-evidence__badges:empty {
+  display: none;
+}
+
+/* Trait tails are informational, not alerts: neutral text instead of red. */
+body.workspace-page .ws-trait-group__flag {
+  color: var(--muted);
+}
+
+body.workspace-page .ws-trait__pct.is-tail {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* The "rare findings are separate from the PRS" note is left out of the
+   workspace's crowded evidence column (dashboard.js still renders it). */
+body.workspace-page .rare-finding-note {
+  display: none;
+}
+
+/* ---------- rare variant card: flatter nesting for the narrow column ---------- */
+/* The outer card padding matches the other evidence cards; the inner layers
+   (group, subheading, collapsible) no longer add their own side insets. */
+body.workspace-page #rare-variant-card .rare-finding-summary {
+  padding: 7px 9px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-group {
+  padding: 0;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-group h4 {
+  margin: 8px 0 4px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-item {
+  margin: 5px 0;
+  padding: 7px 8px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-subheading {
+  margin: 4px 0 5px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-collapsible {
+  margin: 6px 0;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-collapsible > summary {
+  padding: 6px 8px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-collapsible__body {
+  padding: 0 6px 6px;
+}
+
+/* Rare variant card text about 1 px smaller, in line with the other evidence cards. */
+body.workspace-page #rare-variant-card .rare-finding-summary {
+  font-size: 12px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-group h4 {
+  font-size: 12.5px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-item,
+body.workspace-page #rare-variant-card .rare-finding-item span,
+body.workspace-page #rare-variant-card .rare-finding-item strong,
+body.workspace-page #rare-variant-card .rare-finding-item div {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-item .material-symbols-outlined {
+  font-size: 14px;
+  line-height: 1;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-item .clinvar-variant-link__source,
+body.workspace-page #rare-variant-card small {
+  font-size: 10px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-subheading,
+body.workspace-page #rare-variant-card .rare-finding-collapsible > summary {
+  font-size: 11.5px;
+}
+
+/* Findings inside a folded disease section: plain rows separated by thin
+   lines instead of bordered boxes inside the section's own box. */
+body.workspace-page #rare-variant-card .rare-finding-collapsible__body {
+  padding: 0 8px 2px;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-collapsible__body .rare-finding-item {
+  margin: 0;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+body.workspace-page #rare-variant-card .rare-finding-collapsible__body .rare-finding-item + .rare-finding-item {
+  border-top: 1px solid rgba(126, 142, 160, 0.2);
+}
+
+/* The rare variant content kept its own scroll box with scroll containment
+   from the older layout; in the workspace the whole evidence column scrolls,
+   so the wheel must pass through to it. */
+body.workspace-page #rare-variant-content {
+  overflow: visible;
+  overscroll-behavior: auto;
+  max-height: none;
+}

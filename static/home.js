@@ -86,6 +86,7 @@ const UI_TEXT = {
     userEvaluation: "User evaluation survey",
     pageTitle: "XPRS Disease Overview",
     cohortAnalysis: "Cohort Analysis",
+    individualWorkspace: "Individual workspace",
     aboutXprs: "About XPRS",
     individualSelection: "Individual Selection",
     cohort: "Cohort",
@@ -248,6 +249,7 @@ const UI_TEXT = {
     userEvaluation: "사용성 평가 설문",
     pageTitle: "XPRS 질환 위험 개요",
     cohortAnalysis: "코호트 분석",
+    individualWorkspace: "개인 워크스페이스",
     aboutXprs: "XPRS 소개",
     individualSelection: "개인 선택",
     cohort: "코호트",
@@ -553,6 +555,7 @@ function applyLanguage(language) {
   currentLanguage = language === "ko" ? "ko" : "en";
   savePreference(LANGUAGE_PREFERENCE_KEY, currentLanguage);
   updateStaticText();
+  syncIndividualWorkspaceLink();
 
   if (cohortsLoaded) {
     renderCohorts();
@@ -1382,6 +1385,22 @@ function syncCrossDiseaseHeatmapButton() {
   if (!button) return;
   // Top-bar action: shown in both overview views so the bar does not shift.
   button.hidden = selectedCohortSlug !== "kpredict" || !selectedIndividualId;
+  syncIndividualWorkspaceLink();
+}
+
+// Preview link to the individual-centred workspace for the selected
+// individual. The disease cards still open the per-disease dashboard.
+function syncIndividualWorkspaceLink() {
+  const link = $("individual-workspace-link");
+  if (!link) return;
+  link.hidden = !selectedIndividualId;
+  if (!selectedIndividualId) return;
+  const params = new URLSearchParams({
+    individual_id: selectedIndividualId,
+    cohort: selectedCohortSlug,
+    language: currentLanguage,
+  });
+  link.href = `/individual?${params.toString()}`;
 }
 
 function localizedHeatmapDiseaseName(disease) {
