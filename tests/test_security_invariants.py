@@ -97,6 +97,16 @@ class PageResponseTests(unittest.TestCase):
         self.assertIn("/static/start.js", body)
         self.assertIn('id="cohort-options"', body)
 
+    def test_workspace_keeps_the_kpredict_privacy_note(self):
+        # The note was lost once when the old dashboard was retired; K-PREDICT
+        # users must see where their summaries are processed.
+        html = (STATIC / "workspace.html").read_text(encoding="utf-8")
+        script = (STATIC / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn('id="kpredict-zdr-disclosure"', html)
+        self.assertIn('data-i18n="zdrDisclosure"', html)
+        self.assertEqual(script.count("zdrDisclosure:"), 2)  # English and Korean
+        self.assertIn('$("kpredict-zdr-disclosure")', script)
+
     def test_retired_dashboard_redirects_to_the_workspace(self):
         app = FastAPI()
         app.include_router(pages.router)
