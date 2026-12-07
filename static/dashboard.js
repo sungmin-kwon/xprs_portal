@@ -22,9 +22,6 @@ let visualizationLoadPromise = null;
 let visualizationRequestKey = "";
 let visualizationLoadedKey = "";
 let visualizationRequestId = 0;
-let visualizationLoading = false;
-let dashboardPlotResizeObserver = null;
-let dashboardPlotResizeFrame = null;
 let phenotypeLabelsKo = {};
 let currentDiseaseSlug = "breast_cancer";
 let currentCohortSlug = "1000_genomes";
@@ -37,8 +34,6 @@ let pdfDownloadInProgress = false;
 const rareDetailItems = new Map();
 const stashedConversations = new Map(); // conversationKey -> chat nodes and session state
 let conversationBusy = false;
-let diseaseSwitchOptions = [];
-let diseaseSwitchRequestId = 0;
 const CONVERSATION_STORE_KEY = "xprs.dashboard.conversations";
 const STORED_CONVERSATION_LIMIT = 50;
 
@@ -51,15 +46,12 @@ const SUMMARY_GENES_PER_SECTION = 5;
 
 const UI_TEXT = {
   en: {
-    portalTitle: "XPRS Information Portal – BREAST CANCER",
     aboutXprs: "About XPRS",
     changeCohort: "Change cohort",
-    breastCancerPortal: "Breast cancer portal",
-    userEvaluation: "User evaluation survey",
     publicCohortLabel: "1000 Genomes (Public)",
     privateCohortLabel: "K-PREDICT (Private)",
+    zdrDisclosure: "Summaries use an external zero-data-retention route; IDs and variant-level data are excluded.",
     changeIndividual: "Change Individual",
-    changeIid: "Change IID",
     manhattanTitle: "Individual Manhattan Plot",
     densityTitle: "PRS Density",
     rareVariantTitle: "Rare Variant Analysis",
@@ -73,7 +65,6 @@ const UI_TEXT = {
     noReferencesYet: "No references yet.",
     referenceViewer: "Reference Abstract Viewer",
     noPaperYet: "No paper selected yet.",
-    landingEyebrow: "XPRS Information Portal: BREAST CANCER",
     landingTitle: "Change Individual",
     individualId: "Individual ID",
     individualSearchPlaceholder: "Search Individual ID",
@@ -85,20 +76,10 @@ const UI_TEXT = {
     darkMode: "Dark Mode",
     lightMode: "Light Mode",
     generateSummaryAlert: "Select an individual to continue.",
-    viewDisclaimer: "View Disclaimer",
-    closeDisclaimer: "Close Disclaimer",
-    cancelAction: "Cancel",
-    diseaseSwitchLabel: "Disease",
-    diseaseNotApplicable: "not applicable",
-    diseaseNoData: "no data",
     conversationRestored: "Showing the earlier conversation for this disease. Generate Summary starts a new one.",
     conversationExpired: "The earlier conversation for this disease is no longer available. Generate a new summary.",
     generateSummary: "Generate Summary",
     summaryLoading: "Generating Summary...",
-    generateVisualizations: "Generate Visualizations",
-    refreshVisualizations: "Refresh Visualizations",
-    visualizationLoading: "Generating Visualizations...",
-    visualizationPrompt: "Generate visualizations to view this plot.",
     visualizationUnavailable: "Visualizations are unavailable. Try again.",
     loadingIndividuals: "Loading individuals...",
     loadedIndividuals: (count, shown = count) => shown < count
@@ -114,11 +95,8 @@ const UI_TEXT = {
     exportChatLoading: "Preparing chat export...",
     expandPlot: "Expand plot",
     closeExpandedPlot: "Close expanded plot",
-    zdrDisclosure: "K-PREDICT summaries use an external zero-data-retention route; IDs and variant-level data are excluded.",
-    rareDiseaseFindings: "Disease-linked findings",
     rareActiveDiseaseFindings: (disease) => `${disease} panel findings`,
     rareOtherDiseasePanels: "Other disease panels",
-    rareOtherFindings: "Other rare findings",
     rareUnassignedFindings: "Other findings",
     rareNoActiveDiseaseFindings: (disease) => `No panel-linked findings are recorded for ${disease}.`,
     rareGroupCounts: (alerts, carriers) => `${alerts} alerts · ${carriers} carriers`,
@@ -129,15 +107,12 @@ const UI_TEXT = {
     rareSeparateFromPrs: "Rare-variant findings are separate from the PRS. They are not combined into one risk score, and neither confirms the other.",
   },
   ko: {
-    portalTitle: "XPRS 정보 포털 – 유방암",
     aboutXprs: "XPRS 소개",
     changeCohort: "코호트 변경",
-    breastCancerPortal: "유방암 포털",
-    userEvaluation: "사용성 평가 설문",
     publicCohortLabel: "1000 Genomes (공개)",
     privateCohortLabel: "K-PREDICT (비공개)",
+    zdrDisclosure: "요약은 외부 무저장(ZDR) 경로를 사용하며 ID와 변이 수준 데이터는 전송하지 않습니다.",
     changeIndividual: "IID 변경",
-    changeIid: "IID 변경",
     manhattanTitle: "개인별 맨해튼 플롯",
     densityTitle: "PRS 분포",
     rareVariantTitle: "희귀 변이 분석",
@@ -151,7 +126,6 @@ const UI_TEXT = {
     noReferencesYet: "아직 참고문헌이 없습니다.",
     referenceViewer: "논문초록 조회",
     noPaperYet: "선택된 논문이 없습니다.",
-    landingEyebrow: "XPRS 정보 포털 : 유방암",
     landingTitle: "개인 변경",
     individualId: "개인 ID",
     individualSearchPlaceholder: "개인 ID 검색",
@@ -163,20 +137,10 @@ const UI_TEXT = {
     darkMode: "다크 모드",
     lightMode: "라이트 모드",
     generateSummaryAlert: "계속하려면 개인을 선택해 주세요.",
-    viewDisclaimer: "고지 보기",
-    closeDisclaimer: "고지 닫기",
-    cancelAction: "취소",
-    diseaseSwitchLabel: "질환",
-    diseaseNotApplicable: "해당 없음",
-    diseaseNoData: "데이터 없음",
     conversationRestored: "이 질환의 이전 대화를 표시합니다. XPRS 요약 생성을 누르면 새 대화를 시작합니다.",
     conversationExpired: "이 질환의 이전 대화를 더 이상 불러올 수 없습니다. 요약을 새로 생성해 주세요.",
     generateSummary: "XPRS 요약 생성",
     summaryLoading: "요약 생성 중...",
-    generateVisualizations: "시각화 생성",
-    refreshVisualizations: "시각화 새로고침",
-    visualizationLoading: "시각화 생성 중...",
-    visualizationPrompt: "시각화를 생성하면 플롯을 볼 수 있습니다.",
     visualizationUnavailable: "시각화를 불러올 수 없습니다. 다시 시도해 주세요.",
     loadingIndividuals: "개인 목록 불러오는 중...",
     loadedIndividuals: (count, shown = count) => shown < count
@@ -192,11 +156,8 @@ const UI_TEXT = {
     exportChatLoading: "채팅 파일을 준비하는 중...",
     expandPlot: "플롯 확대",
     closeExpandedPlot: "확대 플롯 닫기",
-    zdrDisclosure: "K-PREDICT 요약은 외부 무저장(ZDR) 경로를 사용하며 ID와 변이 수준 데이터는 전송하지 않습니다.",
-    rareDiseaseFindings: "질환 연관 희귀 변이",
     rareActiveDiseaseFindings: (disease) => `${disease} 패널 연관 변이`,
     rareOtherDiseasePanels: "다른 질환 패널",
-    rareOtherFindings: "기타 희귀 변이",
     rareUnassignedFindings: "기타 변이",
     rareNoActiveDiseaseFindings: (disease) => `${disease} 패널에 해당하는 변이가 없습니다.`,
     rareGroupCounts: (alerts, carriers) => `주의 ${alerts}건 · 보인자 ${carriers}건`,
@@ -260,10 +221,9 @@ function isPrivatePreview() {
   return getActiveCohortSlug() === "kpredict";
 }
 
-function syncPrivatePrivacyDisclosure() {
+function syncPrivacyDisclosure() {
   const disclosure = $("kpredict-zdr-disclosure");
-  if (!disclosure) return;
-  disclosure.hidden = !isPrivatePreview();
+  if (disclosure) disclosure.hidden = !isPrivatePreview();
 }
 
 function t(key) {
@@ -356,73 +316,16 @@ function updateUIText() {
   syncLanguageToggle();
   syncThemeButtons();
   syncIndividualSelectorButton();
-  syncLandingDisclaimerButton();
   syncPlotOverlayUI();
-  syncPrivatePrivacyDisclosure();
   syncDashboardNavigation();
-  syncVisualizationControls();
-  applyDiseaseMetadataToUI();
-  renderDiseaseSelector();
+  syncPrivacyDisclosure();
   restoreSelectedIndividual();
   announceDashboardEvent("ui-text-updated");
-}
-
-function applyDiseaseMetadataToUI() {
-  const meta = getActiveDiseaseMeta();
-  const diseaseName = activeDiseaseDisplayName();
-  const diseaseNameUpper = activeDiseaseDisplayName({ upper: true });
-  const titleEl = document.querySelector("[data-i18n='portalTitle']");
-  const eyebrowEl = document.querySelector("[data-i18n='landingEyebrow']");
-  const portalTitle = currentLanguage === "ko"
-    ? `XPRS 정보 포털 – ${diseaseName}`
-    : `XPRS Information Portal – ${diseaseNameUpper}`;
-  if (titleEl) titleEl.textContent = portalTitle;
-  if (eyebrowEl) {
-    eyebrowEl.textContent = currentLanguage === "ko"
-      ? `XPRS 정보 포털 : ${diseaseName}`
-      : `XPRS Information Portal: ${diseaseNameUpper}`;
-  }
-  document.querySelectorAll("[data-disease-nav]").forEach((item) => {
-    item.classList.toggle("active", item.dataset.diseaseNav === meta.slug);
-  });
 }
 
 function setStatus(el, text) {
   if (!el) return;
   el.textContent = text || "";
-}
-
-function resizeVisibleDashboardPlots() {
-  if (!window.Plotly?.Plots?.resize) return;
-  ["density-plot", "manhattan-plot", "manhattan-plot-expanded"].forEach((id) => {
-    const plot = $(id);
-    if (!plot || plot.clientWidth < 1 || plot.clientHeight < 1) return;
-    try {
-      window.Plotly.Plots.resize(plot);
-    } catch (error) {
-      console.debug(`Plot resize skipped for ${id}:`, error);
-    }
-  });
-}
-
-function scheduleDashboardPlotResize() {
-  if (dashboardPlotResizeFrame !== null) {
-    window.cancelAnimationFrame(dashboardPlotResizeFrame);
-  }
-  dashboardPlotResizeFrame = window.requestAnimationFrame(() => {
-    dashboardPlotResizeFrame = null;
-    resizeVisibleDashboardPlots();
-  });
-}
-
-function installDashboardPlotResizeHandling() {
-  window.addEventListener("resize", scheduleDashboardPlotResize);
-  if (!window.ResizeObserver) return;
-
-  dashboardPlotResizeObserver = new ResizeObserver(scheduleDashboardPlotResize);
-  [document.querySelector(".page"), document.querySelector(".viz-body")]
-    .filter(Boolean)
-    .forEach((element) => dashboardPlotResizeObserver.observe(element));
 }
 
 function localizePhenotypeLabel(value) {
@@ -480,7 +383,6 @@ function commitIndividualSelection(pid) {
   });
   window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
   syncDashboardNavigation();
-  syncVisualizationControls();
   announceDashboardEvent("context-changed");
 }
 
@@ -513,7 +415,6 @@ function openLandingModal() {
     selectIndividualById(currentIndividualId);
   }
   clearLandingWarning();
-  syncLandingDisclaimerButton();
   $("landing-overlay")?.classList.add("is-open");
   syncModalActivityState();
   closeIndividualDropdown();
@@ -527,7 +428,6 @@ function closeLandingModal(force = false) {
   if (!force && currentIndividualId) {
     selectIndividualById(currentIndividualId);
   }
-  hideLandingDisclaimer();
   closeIndividualDropdown();
   $("landing-overlay")?.classList.remove("is-open");
   syncModalActivityState();
@@ -553,16 +453,6 @@ function openIndividualDropdown() {
 function closeIndividualDropdown() {
   $("landing-picker")?.classList.remove("is-open");
   $("individual-dropdown")?.setAttribute("hidden", "");
-}
-
-function showLandingDisclaimer() {
-  $("landing-disclaimer-panel")?.removeAttribute("hidden");
-  syncLandingDisclaimerButton();
-}
-
-function hideLandingDisclaimer() {
-  $("landing-disclaimer-panel")?.setAttribute("hidden", "");
-  syncLandingDisclaimerButton();
 }
 
 function syncModalActivityState() {
@@ -602,34 +492,6 @@ function hasCurrentVisualizations(pid = currentIndividualId) {
     && currentDensityData
     && currentManhattanData
   );
-}
-
-function syncVisualizationControls() {
-  const button = $("generate-visualizations-btn");
-  const label = $("generate-visualizations-label");
-  const icon = button?.querySelector(".material-symbols-outlined");
-  const ready = hasCurrentVisualizations();
-
-  if (button) {
-    button.disabled = !currentIndividualId || visualizationLoading;
-    button.setAttribute("aria-busy", visualizationLoading ? "true" : "false");
-  }
-  if (label) {
-    label.textContent = visualizationLoading
-      ? t("visualizationLoading")
-      : ready
-        ? t("refreshVisualizations")
-        : t("generateVisualizations");
-  }
-  if (icon) {
-    icon.textContent = visualizationLoading ? "progress_activity" : ready ? "refresh" : "monitoring";
-    icon.classList.toggle("is-spinning", visualizationLoading);
-  }
-
-  const densityPlaceholder = $("density-plot-placeholder");
-  const manhattanPlaceholder = $("manhattan-plot-placeholder");
-  if (densityPlaceholder) densityPlaceholder.hidden = Boolean(currentDensityData);
-  if (manhattanPlaceholder) manhattanPlaceholder.hidden = Boolean(currentManhattanData);
 }
 
 function renderExpandedManhattanPlot() {
@@ -691,31 +553,7 @@ function openRareDetail(key) {
   });
 }
 
-function isLandingDisclaimerOpen() {
-  return !$("landing-disclaimer-panel")?.hasAttribute("hidden");
-}
-
-function syncLandingDisclaimerButton() {
-  const btn = $("landing-disclaimer-btn");
-  if (!btn) return;
-  const key = isLandingDisclaimerOpen() ? "closeDisclaimer" : "viewDisclaimer";
-  btn.textContent = t(key);
-}
-
-function toggleLandingDisclaimer() {
-  if (isLandingDisclaimerOpen()) {
-    hideLandingDisclaimer();
-  } else {
-    showLandingDisclaimer();
-  }
-}
-
 function syncLanguageToggle() {
-  document.querySelectorAll("[data-language-option]").forEach((btn) => {
-    const active = btn.dataset.languageOption === currentLanguage;
-    btn.classList.toggle("is-active", active);
-  });
-
   const btn = $("language-toggle-top");
   if (!btn) return;
   const label = btn.querySelector(".language-toggle-label");
@@ -746,26 +584,13 @@ function toggleLanguage() {
 
 function syncThemeButtons() {
   const icon = currentTheme === "dark" ? "☀" : "☾";
-  ["theme-toggle-top"].forEach((id) => {
-    const btn = $(id);
-    if (!btn) return;
-    if (btn.querySelector(".theme-icon") && btn.querySelector(".theme-label")) {
-      btn.querySelector(".theme-icon").textContent = icon;
-      const key = currentTheme === "dark" ? "lightMode" : "darkMode";
-      btn.querySelector(".theme-label").textContent = t(key);
-      btn.setAttribute("aria-label", t(key));
-      btn.setAttribute("title", t(key));
-    } else if (btn.querySelector(".theme-icon")) {
-      btn.querySelector(".theme-icon").textContent = icon;
-      const key = currentTheme === "dark" ? "lightMode" : "darkMode";
-      btn.setAttribute("aria-label", t(key));
-      btn.setAttribute("title", t(key));
-    } else {
-      const key = currentTheme === "dark" ? "lightMode" : "darkMode";
-      btn.textContent = t(key);
-    }
-  });
-
+  const btn = $("theme-toggle-top");
+  if (!btn) return;
+  const key = currentTheme === "dark" ? "lightMode" : "darkMode";
+  const iconEl = btn.querySelector(".theme-icon");
+  if (iconEl) iconEl.textContent = icon;
+  btn.setAttribute("aria-label", t(key));
+  btn.setAttribute("title", t(key));
 }
 
 function applyTheme(theme) {
@@ -789,14 +614,6 @@ function isDarkTheme() {
 
 function rerenderPlotsForTheme() {
   try {
-    if (currentManhattanData && $("manhattan-plot")) {
-      renderManhattanPlotly(currentManhattanData, "manhattan-plot");
-      $("manhattan-plot").style.display = "block";
-    }
-    if (currentDensityData && $("density-plot")) {
-      renderDensityPlotly(currentDensityData, "density-plot");
-      $("density-plot").style.display = "block";
-    }
     if (currentManhattanData && $("plot-overlay")?.classList.contains("is-open")) {
       renderExpandedManhattanPlot();
     }
@@ -910,192 +727,6 @@ function renderManhattanPlotly(manhattan, containerId, options = {}) {
   return window.Plotly.newPlot(el, [trace], layout, config);
 }
 
-function renderDensityPlotly(density, containerId) {
-  const el = document.getElementById(containerId);
-  if (!el) throw new Error(`Missing container #${containerId}`);
-  if (!window.Plotly) throw new Error("Plotly.js not loaded.");
-
-  const dx = density?.density?.x || [];
-  const dy = density?.density?.y || [];
-  const prsValue = Number(density?.prs_value);
-  const cohort = (density?.cohort_prs || []).map(Number).filter(Number.isFinite);
-
-  if (!dx.length || !dy.length || !Number.isFinite(prsValue) || !cohort.length) {
-    throw new Error("Density JSON missing required fields (density.x/y, prs_value, cohort_prs).");
-  }
-
-  // Sort once for fast percentile lookup
-  cohort.sort((a, b) => a - b);
-
-  function percentileAt(x) {
-    // upper_bound: count of values <= x
-    let lo = 0, hi = cohort.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (cohort[mid] <= x) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo / cohort.length;
-  }
-
-  // Trace 1: density curve
-  const traceDensity = {
-    type: "scatter",
-    mode: "lines",
-    x: dx,
-    y: dy,
-    showlegend: false,
-    line: { color: isDarkTheme() ? "#c8d0d8" : "#343a40", width: 2.5 },
-    hoverinfo: "skip",
-  };
-
-  // Trace 2: invisible points to ensure hover works smoothly across the curve
-  // (This improves hover responsiveness vs pure lines in some cases.)
-  const traceHover = {
-    type: "scatter",
-    mode: "markers",
-    x: dx,
-    y: dy,
-    marker: { size: 14, opacity: 0 },
-    showlegend: false,
-    hoverinfo: "none",
-    customdata: dx.map(x => percentileAt(x) * 100)
-  };
-
-  // Initial shapes: fixed red PRS line + (optional) cursor line
-  const shapes = [
-    {
-      type: "line",
-      x0: prsValue, x1: prsValue,
-      y0: 0, y1: 1,
-      xref: "x",
-      yref: "paper",
-      line: { width: 2, color: "red" }
-    },
-    {
-      type: "line",
-      x0: prsValue, x1: prsValue, // will update on hover
-      y0: 0, y1: 1,
-      xref: "x",
-      yref: "paper",
-      line: { width: 1, color: "#9ca3af", dash: "dot" }
-    }
-  ];
-
-  // Annotation for live percentile readout
-  const annotations = [
-    {
-      x: 0.98,
-      y: 0.98,
-      xref: "paper",
-      yref: "paper",
-      xanchor: "right",
-      yanchor: "top",
-      align: "left",
-  
-      text:
-        `<b>PRS:</b> ${prsValue.toFixed(3)}<br>` +
-        `<b>Pctl.:</b> ${(density.percentile * 100).toFixed(2)}%`,
-  
-      showarrow: false,
-  
-      font: {
-        size: 11,
-        color: isDarkTheme() ? "#dce6f2" : "#374151"
-      },
-  
-      bgcolor: isDarkTheme() ? "rgba(17,25,35,0.92)" : "rgba(249,250,251,0.95)",
-      bordercolor: isDarkTheme() ? "#314255" : "#e5e7eb",
-      borderwidth: 1,
-      borderpad: 6
-    }
-  ];
-
-  const layout = {
-    paper_bgcolor: isDarkTheme() ? "#111923" : "#ffffff",
-    plot_bgcolor: isDarkTheme() ? "#111923" : "#ffffff",
-    font: { color: isDarkTheme() ? "#dce6f2" : "#2c3e50" },
-    margin: { l: 44, r: 16, t: 18, b: 40 },
-    xaxis: {
-      title: { text: density?.x_label || "PRS", font: { size: 12 } },
-      automargin: true,
-      tickfont: { size: 10 },
-      gridcolor: isDarkTheme() ? "#2b3b4f" : "#e5e7eb",
-      showgrid: false,
-      zeroline: false
-    },
-    yaxis: {
-      title: { text: density?.y_label || "Density", font: { size: 12 } },
-      automargin: true,
-      tickfont: { size: 10 },
-      gridcolor: isDarkTheme() ? "#2b3b4f" : "#e5e7eb",
-      showgrid: true
-    },
-    hoverdistance: 40,
-    hovermode: "closest",
-    shapes,
-    annotations
-  };
-
-  const config = { displaylogo: false, displayModeBar: false, responsive: true };
-
-  const plotReady = Plotly.newPlot(el, [traceDensity, traceHover], layout, config);
-
-  // Hover interaction:
-  // - move cursor line to hovered x
-  // - compute percentile and update annotation text
-  // - bold the red line if cursor is close to prsValue
-  el.on("plotly_hover", (ev) => {
-    const x = ev?.points?.[0]?.x;
-    if (!Number.isFinite(x)) return;
-
-    const pct = percentileAt(x) * 100;
-    const near = Math.abs(x - prsValue) <= 0.03; // adjust threshold to taste
-
-    const newShapes = [...shapes];
-    // cursor line is shapes[1]
-    newShapes[1] = {
-      ...newShapes[1],
-      x0: x,
-      x1: x
-    };
-    // red line is shapes[0]
-    newShapes[0] = {
-      ...newShapes[0],
-      line: { ...newShapes[0].line, width: near ? 4 : 2 }
-    };
-
-    const newAnnotations = [{
-      ...annotations[0],
-      text:
-        `<b>PRS:</b> ${Number(x).toFixed(3)}<br>` +
-        `<b>Pctl.:</b> ${Number(pct).toFixed(2)}%`
-    }];
-    
-    Plotly.relayout(el, { shapes: newShapes, annotations: newAnnotations });
-  });
-
-  el.on("plotly_unhover", () => {
-    const basePct = Number(density?.percentile) * 100;
-    const resetShapes = [...shapes];
-    resetShapes[1] = {
-      ...resetShapes[1],
-      x0: prsValue,
-      x1: prsValue
-    };
-  
-    const resetAnnotations = [{
-      ...annotations[0],
-      text:
-        `<b>PRS:</b> ${prsValue.toFixed(3)}<br>` +
-        `<b>Pctl.:</b> ${basePct.toFixed(2)}%`
-    }];
-  
-    Plotly.relayout(el, { shapes: resetShapes, annotations: resetAnnotations });
-  });
-  return plotReady;
-}
-
 async function loadAppInfo() {
   try {
     const res = await fetch("/api/info");
@@ -1134,7 +765,6 @@ async function loadDiseaseRegistry() {
     console.warn("Failed to load disease registry:", e);
     diseaseRegistry = {};
   }
-  applyDiseaseMetadataToUI();
 }
 
 function hasConversationHistory() {
@@ -1150,32 +780,16 @@ function resetReferenceViewer() {
 }
 
 function resetVisualizations() {
-  const manhattanPlot = $("manhattan-plot");
-  const densityPlot = $("density-plot");
   currentManhattanData = null;
   currentDensityData = null;
   visualizationRequestId += 1;
   visualizationLoadPromise = null;
   visualizationRequestKey = "";
   visualizationLoadedKey = "";
-  visualizationLoading = false;
   closePlotOverlay();
-
-  if (window.Plotly) {
-    if (manhattanPlot) {
-      window.Plotly.purge(manhattanPlot);
-    }
-    if (densityPlot) {
-      window.Plotly.purge(densityPlot);
-    }
-  }
-
-  if (manhattanPlot) manhattanPlot.style.display = "none";
-  if (densityPlot) densityPlot.style.display = "none";
 
   syncManhattanPopoutButton();
   setStatus($("viz-status"), "");
-  syncVisualizationControls();
 }
 
 function resetConversationState() {
@@ -1326,78 +940,19 @@ async function restoreConversation(pid = currentIndividualId) {
 
 function setConversationBusy(isBusy) {
   conversationBusy = isBusy;
-  const select = $("disease-select");
-  if (select) select.disabled = isBusy;
   announceDashboardEvent("busy-changed");
-}
-
-function diseaseOptionLabel(item) {
-  const name = currentLanguage === "ko"
-    ? DISEASE_NAMES_KO[item.slug] || item.display_name || item.slug
-    : item.display_name || item.slug;
-  if (item.enabled === false) return `${name} (${t("diseaseNoData")})`;
-  if (item.available_for_individual === false) return `${name} (${t("diseaseNotApplicable")})`;
-  return name;
-}
-
-function renderDiseaseSelector() {
-  const wrapper = $("disease-switch");
-  const select = $("disease-select");
-  if (!wrapper || !select) return;
-  const selectable = diseaseSwitchOptions.filter(
-    (item) => item.enabled !== false && item.available_for_individual !== false,
-  );
-  // One selectable disease (the public cohort) needs no switch.
-  wrapper.hidden = selectable.length < 2;
-  select.replaceChildren(...diseaseSwitchOptions.map((item) => {
-    const option = document.createElement("option");
-    option.value = item.slug;
-    option.textContent = diseaseOptionLabel(item);
-    option.disabled = item.enabled === false || item.available_for_individual === false;
-    option.selected = item.slug === getActiveDiseaseSlug();
-    return option;
-  }));
-  select.disabled = conversationBusy;
-}
-
-async function loadDiseaseSelector(pid = currentIndividualId) {
-  if (!pid) return;
-  const requestId = ++diseaseSwitchRequestId;
-  try {
-    const data = await postJSON("/api/disease-risk-overview", {
-      individual_id: pid,
-      cohort: getActiveCohortSlug(),
-    });
-    if (requestId !== diseaseSwitchRequestId) return;
-    diseaseSwitchOptions = (Array.isArray(data.diseases) ? data.diseases : []).map((item) => ({
-      slug: item.slug,
-      display_name: item.display_name,
-      enabled: item.enabled,
-      available_for_individual: item.available_for_individual,
-    }));
-  } catch (error) {
-    console.warn("Disease list unavailable:", error);
-    if (requestId !== diseaseSwitchRequestId) return;
-    diseaseSwitchOptions = [];
-  }
-  renderDiseaseSelector();
 }
 
 async function switchDisease(slug) {
   const pid = currentIndividualId;
   if (!pid || !slug || slug === getActiveDiseaseSlug()) return;
-  if (conversationBusy) {
-    renderDiseaseSelector();
-    return;
-  }
+  if (conversationBusy) return;
   const plotsWereShown = Boolean(currentDensityData || currentManhattanData);
   stashCurrentConversation(pid);
   setStatus($("chat-status"), "");
   resetDashboardForIndividualChange();
   currentDiseaseSlug = slug;
   commitIndividualSelection(pid);
-  applyDiseaseMetadataToUI();
-  renderDiseaseSelector();
   await Promise.all([loadIndividualEvidence(pid), restoreConversation(pid)]);
   if (plotsWereShown && pid === currentIndividualId) ensureVisualizationsForIndividual(pid);
 }
@@ -2237,26 +1792,6 @@ async function runTaskStream(startUrl, payload, { onProgress } = {}) {
   });
 }
 
-function setImage(imgEl, placeholderEl, metaEl, url, metaText) {
-  // Guard for controls removed from the current dashboard.
-  if (!imgEl || !placeholderEl) {
-    // still allow meta updates if present
-    setStatus(metaEl, metaText || "—");
-    return;
-  }
-
-  if (!url) {
-    imgEl.style.display = "none";
-    placeholderEl.style.display = "block";
-    setStatus(metaEl, "—");
-    return;
-  }
-  placeholderEl.style.display = "none";
-  imgEl.style.display = "block";
-  imgEl.src = bustCache(url);
-  setStatus(metaEl, metaText || "updated");
-}
-
 function setLoading(isLoading) {
   const headerSummaryBtn = $("header-generate-btn");
   const sendBtn = $("send-btn");
@@ -2688,11 +2223,9 @@ async function loadPlotsForIndividual(pid, { force = false } = {}) {
 
   const requestId = ++visualizationRequestId;
   visualizationRequestKey = key;
-  visualizationLoading = true;
   // The action button already communicates the loading state. Keep the
   // adjacent status region available for failures instead of repeating it.
   setStatus($("viz-status"), "");
-  syncVisualizationControls();
 
   const loadPromise = (async () => {
     try {
@@ -2705,45 +2238,16 @@ async function loadPlotsForIndividual(pid, { force = false } = {}) {
         return payload;
       }
 
-      // The workspace draws its own density and gene charts from this data, so
-      // keep it even when the page has no inline Plotly containers.
+      // workspace.js draws the density and gene charts from this data; Plotly
+      // is only used for the expanded Manhattan plot in the overlay.
       currentDensityData = payload.density || null;
       currentManhattanData = payload.manhattan || null;
-      syncVisualizationControls();
       syncManhattanPopoutButton();
-
-      try {
-        const denPlot = $("density-plot");
-        if (denPlot && currentDensityData) {
-          denPlot.style.display = "block";
-          await renderDensityPlotly(payload.density, "density-plot");
-        }
-      } catch (error) {
-        console.warn("Density render failed:", error);
-        const denPlot = $("density-plot");
-        if (denPlot) denPlot.style.display = "none";
-        currentDensityData = null;
-      }
-
-      try {
-        const manPlot = $("manhattan-plot");
-        if (manPlot && currentManhattanData) {
-          manPlot.style.display = "block";
-          await renderManhattanPlotly(payload.manhattan, "manhattan-plot");
-        }
-        if (currentManhattanData && $("plot-overlay")?.classList.contains("is-open")) {
-          renderExpandedManhattanPlot();
-        }
-      } catch (error) {
-        console.warn("Manhattan render failed:", error);
-        const manPlot = $("manhattan-plot");
-        if (manPlot) manPlot.style.display = "none";
-        currentManhattanData = null;
-        syncManhattanPopoutButton();
+      if (currentManhattanData && $("plot-overlay")?.classList.contains("is-open")) {
+        renderExpandedManhattanPlot();
       }
 
       visualizationLoadedKey = currentDensityData && currentManhattanData ? key : "";
-      scheduleDashboardPlotResize();
       setStatus($("viz-status"), "");
       return payload;
     } catch (error) {
@@ -2753,11 +2257,8 @@ async function loadPlotsForIndividual(pid, { force = false } = {}) {
       throw error;
     } finally {
       if (requestId === visualizationRequestId) {
-        visualizationLoading = false;
         visualizationLoadPromise = null;
         visualizationRequestKey = "";
-        syncVisualizationControls();
-        scheduleDashboardPlotResize();
       }
     }
   })();
@@ -2771,17 +2272,6 @@ function ensureVisualizationsForIndividual(pid) {
   void loadPlotsForIndividual(pid).catch((error) => {
     console.warn("Visualization generation failed:", error);
   });
-}
-
-async function generateVisualizations() {
-  const pid = currentIndividualId || getSelectedIndividualId();
-  if (!pid) return;
-  commitIndividualSelection(pid);
-  try {
-    await loadPlotsForIndividual(pid, { force: hasCurrentVisualizations(pid) });
-  } catch (error) {
-    console.error(error);
-  }
 }
 
 // ----------------------------
@@ -2803,7 +2293,6 @@ async function changeIndividual(options = {}) {
   if (changed) stashCurrentConversation(currentIndividualId);
   if (changed && targetDisease && targetDisease !== getActiveDiseaseSlug()) {
     currentDiseaseSlug = targetDisease;
-    applyDiseaseMetadataToUI();
   }
   commitIndividualSelection(pid);
   clearLandingWarning();
@@ -2818,7 +2307,6 @@ async function changeIndividual(options = {}) {
   await Promise.all([
     loadIndividualEvidence(pid),
     restoreConversation(pid),
-    loadDiseaseSelector(pid),
   ]);
 }
 
@@ -3051,7 +2539,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   applyTheme(readPreference(THEME_PREFERENCE_KEY, "light"));
   updateUIText();
-  installDashboardPlotResizeHandling();
   updateExportButtons();
   clearLandingWarning();
   await loadDiseaseRegistry();
@@ -3059,7 +2546,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   await loadAppInfo();
   await loadModels();
   await loadIndividuals();
-  syncPrivatePrivacyDisclosure();
   if (initialIndividualId && selectIndividualById(initialIndividualId)) {
     commitIndividualSelection(initialIndividualId);
     closeLandingModal(true);
@@ -3068,7 +2554,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     await Promise.all([
       loadIndividualEvidence(initialIndividualId),
       restoreConversation(initialIndividualId),
-      loadDiseaseSelector(initialIndividualId),
     ]);
   } else {
     if (initialIndividualId) {
@@ -3077,13 +2562,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     setCurrentIndividualLabel(currentIndividualId);
   }
   wireReferenceClicks();
-  $("landing-change-btn").addEventListener("click", changeIndividual);
-  $("generate-visualizations-btn")?.addEventListener("click", generateVisualizations);
   $("header-generate-btn")?.addEventListener("click", generateSummary);
   $("send-btn").addEventListener("click", sendFollowup);
-  $("disease-select")?.addEventListener("change", (event) => {
-    void switchDisease(event.target.value);
-  });
   $("export-menu-btn")?.addEventListener("click", (e) => {
     e.stopPropagation();
     toggleExportMenu();
@@ -3136,11 +2616,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     individualSearch.addEventListener("input", scheduleIndividualFilter);
   }
 
-  document.querySelectorAll("[data-language-option]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      applyLanguage(btn.dataset.languageOption || "en");
-    });
-  });
 
   $("language-toggle-top")?.addEventListener("click", toggleLanguage);
   $("theme-toggle-top")?.addEventListener("click", toggleTheme);
@@ -3152,8 +2627,6 @@ window.addEventListener("DOMContentLoaded", async () => {
       applyTheme(event.newValue);
     }
   });
-  $("landing-disclaimer-btn")?.addEventListener("click", toggleLandingDisclaimer);
-  $("landing-cancel-btn")?.addEventListener("click", () => closeLandingModal());
 
   const individualSelectorBtn = $("individual-selector-btn");
   if (individualSelectorBtn) {

@@ -40,10 +40,6 @@ body.workspace-page .workspace-title-suffix::before {
   content: "— ";
 }
 
-body.workspace-page .workspace-hidden-control {
-  display: none;
-}
-
 body.workspace-page .ws-muted {
   color: var(--muted);
   font-size: 12px;
@@ -556,6 +552,31 @@ body.workspace-page .workspace-chat #chat {
 
 body.workspace-page .workspace-chat .input-area {
   margin: 0 16px 14px;
+}
+
+/* One muted line under the input; the input gives up part of its bottom
+   margin so the chat column keeps its height. */
+body.workspace-page .workspace-chat .input-area:has(+ .ws-privacy-note:not([hidden])) {
+  margin-bottom: 4px;
+}
+
+body.workspace-page .ws-privacy-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 18px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+body.workspace-page .ws-privacy-note[hidden] {
+  display: none;
+}
+
+body.workspace-page .ws-privacy-note .material-symbols-outlined {
+  font-size: 13px;
+  flex: none;
 }
 
 /* Trait rows: name and percentile on the first line, the percentile track

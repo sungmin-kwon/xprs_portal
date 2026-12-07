@@ -12,9 +12,9 @@
 
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v=0.16.11" />
-  <link rel="stylesheet" href="/static/dashboard.css?v=94" />
+  <link rel="stylesheet" href="/static/dashboard.css?v=95" />
   <link rel="stylesheet" href="/static/rare_variant_detail.css?v=2" />
-  <link rel="stylesheet" href="/static/workspace.css?v=26" />
+  <link rel="stylesheet" href="/static/workspace.css?v=28" />
 </head>
 
 <body class="workspace-page">
@@ -87,12 +87,6 @@
         <div class="workspace-col__head workspace-evidence__head">
           <h2 id="workspace-evidence-title" class="workspace-evidence__title">—</h2>
           <span id="workspace-evidence-badges" class="workspace-evidence__badges"></span>
-        </div>
-        <div class="panel-header visualization-panel-header workspace-hidden-control">
-          <button id="generate-visualizations-btn" class="primary-header-btn visualization-generate-btn" type="button" disabled>
-            <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
-            <span id="generate-visualizations-label" data-i18n="generateVisualizations">Generate Visualizations</span>
-          </button>
         </div>
         <div class="viz-body workspace-evidence__body">
           <div class="status" id="viz-status"></div>
@@ -171,6 +165,11 @@
             </button>
           </div>
         </div>
+        <!-- K-PREDICT only: where summaries are processed. -->
+        <p id="kpredict-zdr-disclosure" class="ws-privacy-note" hidden>
+          <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+          <span data-i18n="zdrDisclosure">Summaries use an external zero-data-retention route; IDs and variant-level data are excluded.</span>
+        </p>
       </section>
 
       <!-- 4. References and the paper viewer -->
@@ -254,9 +253,6 @@
         <span class="landing-record-count status" id="individual-status"></span>
         <div id="landing-warning" class="landing-warning" data-i18n="generateSummaryAlert"></div>
       </div>
-      <!-- Kept only because dashboard.js wires these on load. -->
-      <button id="landing-change-btn" type="button" hidden></button>
-      <button id="landing-cancel-btn" type="button" hidden></button>
     </div>
   </div>
 
@@ -274,7 +270,7 @@
   <script src="/static/vendor/katex/katex.min.js?v=0.16.11"></script>
   <script src="/static/vendor/katex/contrib/auto-render.min.js?v=0.16.11"></script>
   <script src="/static/rare_variant_detail.js?v=3"></script>
-  <script src="/static/dashboard.js?v=122"></script>
+  <script src="/static/dashboard.js?v=124"></script>
   <script src="/static/workspace.js?v=15"></script>
 
 </body>
