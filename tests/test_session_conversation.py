@@ -1,4 +1,4 @@
-"""The dashboard restores a disease's conversation from the server after a page load."""
+"""The workspace restores an individual's conversation from the server after a page load."""
 from __future__ import annotations
 
 import unittest
@@ -70,16 +70,26 @@ class SessionConversationTests(unittest.TestCase):
         self.assertNotIn("model_safe_context", result)
         self.assertNotIn("report_payload", result)
 
-    def test_other_disease_or_individual_is_not_found(self):
+    def test_other_individual_or_cohort_is_not_found(self):
         self.save(stored_session())
-        for individual_id, disease in (("PUBLIC_TEST", "type2_diabetes"), ("OTHER", "breast_cancer")):
-            with self.subTest(individual_id=individual_id, disease=disease):
+        for individual_id, cohort in (("OTHER", "1000_genomes"), ("PUBLIC_TEST", "kpredict")):
+            with self.subTest(individual_id=individual_id, cohort=cohort):
                 with self.assertRaises(HTTPException) as raised:
-                    session_conversation(
-                        "session-one", plain_request(),
-                        individual_id=individual_id, disease=disease, cohort="1000_genomes",
-                    )
+                    with patch("routes.sessions.require_kpredict_access"):
+                        session_conversation(
+                            "session-one", plain_request(),
+                            individual_id=individual_id, cohort=cohort,
+                        )
                 self.assertEqual(raised.exception.status_code, 404)
+
+    def test_a_disease_from_an_older_page_is_ignored(self):
+        # The conversation now spans diseases; older pages still send one.
+        self.save(stored_session())
+        result = session_conversation(
+            "session-one", plain_request(),
+            individual_id="PUBLIC_TEST", disease="type2_diabetes", cohort="1000_genomes",
+        )
+        self.assertEqual({m["disease"] for m in result["messages"]}, {"breast_cancer"})
 
     def test_private_cohort_session_needs_access(self):
         self.save(stored_session(cohort="kpredict"))

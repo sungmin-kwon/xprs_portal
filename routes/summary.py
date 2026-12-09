@@ -20,7 +20,14 @@ from schemas import (
 from cohort_registry import get_cohort_config
 from kpredict_access import require_kpredict_access
 from kpredict_data import available_diseases
-from session_logs import load_session_log, maybe_save_session_log
+from agents.explanation import ExplanationAgent
+from reference_utils import merge_references_preserve_numbers
+from session_logs import (
+    empty_conversation_state,
+    load_session_log,
+    maybe_save_session_log,
+    tag_reference_diseases,
+)
 from task_manager import create_task_once, fail_task, finish_task, push_task_event
 
 router = APIRouter()
@@ -51,6 +58,20 @@ def _validate_generation_model(model: str | None) -> None:
         raise HTTPException(status_code=400, detail=f"Unsupported generation model: {model}")
 
 
+def _conversation_for(req: SummaryRequest, cohort: str) -> tuple[str, dict[str, Any]]:
+    """The individual's conversation to add this summary to, or a new one.
+
+    A session id from another cohort is never reused; the session store is
+    keyed by individual, so another individual's id cannot be loaded here.
+    """
+    if req.session_id:
+        session = load_session_log(req.individual_id, req.session_id)
+        if session.get("cohort") in (None, cohort):
+            return req.session_id, session
+    session_id = str(uuid.uuid4())
+    return session_id, load_session_log(req.individual_id, session_id)
+
+
 def run_summary_request(req: SummaryRequest, progress_callback=None, data_root=None) -> dict[str, Any]:
     disease_config = _disease_config(req)
     cohort = get_cohort_config(req.cohort)
@@ -68,34 +89,53 @@ def run_summary_request(req: SummaryRequest, progress_callback=None, data_root=N
         progress_callback=progress_callback,
     )
 
-    session_id = str(uuid.uuid4())
-    session = load_session_log(req.individual_id, session_id)
-    session["disease"] = disease_config.slug
-    session["disease_display_name"] = disease_config.display_name
+    session_id, session = _conversation_for(req, cohort.slug)
+    model = req.model or config.DEFAULT_GENERATION_MODEL
+    summary_references = result.get("References", [])
+    # The summary numbers its citations from 1. In an existing conversation,
+    # papers already cited keep their number and new ones continue after the
+    # highest, so the citations in the text are renumbered to match.
+    references, number_map = merge_references_preserve_numbers(
+        session.get("references") or [],
+        summary_references,
+    )
+    simple_summary = ExplanationAgent._remap_citations(result.get("Simple Explanation", ""), number_map)
+    tag_reference_diseases(references, set(number_map.values()), disease_config.slug)
+
     session["cohort"] = cohort.slug
-    session["gene_count"] = req.gene_count
-    session["sig_threshold"] = None
-    session["generation_model"] = req.model or config.DEFAULT_GENERATION_MODEL
-    session["conversation_state"]["active_genes"] = result.get("Discussed Genes", [])
-    session["references"] = result.get("References", [])
     session["language"] = req.language or "en"
-    session["source_path"] = result.get("Source Path")
-    session["gene_count_used"] = result.get("Gene Count Used")
-    session["threshold_used"] = None
-    session["simple_summary"] = result.get("Simple Explanation", "")
-    session["detailed_summary"] = result.get("Detailed Explanation", result.get("Generated Explanation", ""))
-    # Preserve the already-built follow-up context in the session.  Follow-up
-    # questions can then retrieve only the genes they actually discuss instead
-    # of rebuilding all top/bottom gene sections on every turn.
-    session["rag_context_compact"] = result.get("RAG Context Compact", "")
-    session["model_safe_context"] = result.get("Model Safe Context", "")
-    session["report_payload"] = result.get("Report Payload", {})
-    session["timings"] = result.get("Timings", {})
+    session["generation_model"] = model
+    session["references"] = references
+    session.setdefault("diseases", {})[disease_config.slug] = {
+        "disease_display_name": disease_config.display_name,
+        "gene_count": req.gene_count,
+        "gene_count_used": result.get("Gene Count Used"),
+        "generation_model": model,
+        "language": req.language or "en",
+        "simple_summary": result.get("Simple Explanation", ""),
+        "detailed_summary": result.get("Detailed Explanation", result.get("Generated Explanation", "")),
+        # Follow-ups reuse the context built here, so they retrieve only the
+        # genes they discuss instead of rebuilding every gene section.
+        "rag_context_compact": result.get("RAG Context Compact", ""),
+        "model_safe_context": result.get("Model Safe Context", ""),
+        "report_payload": result.get("Report Payload", {}),
+        # The summary's own numbering, which its model context uses.
+        "summary_references": summary_references,
+        "conversation_state": {
+            **empty_conversation_state(),
+            "active_genes": result.get("Discussed Genes", []),
+        },
+        "source_path": result.get("Source Path"),
+        "threshold_used": None,
+        "timings": result.get("Timings", {}),
+    }
     session["messages"].append({
         "role": "assistant",
         "type": "summary",
+        "disease": disease_config.slug,
+        "model": model,
         "timestamp": datetime.now().isoformat(),
-        "content": result.get("Simple Explanation", ""),
+        "content": simple_summary,
     })
     maybe_save_session_log(
         req.individual_id,
@@ -104,10 +144,10 @@ def run_summary_request(req: SummaryRequest, progress_callback=None, data_root=N
         force_ephemeral=cohort.slug == "kpredict",
     )
     return {
-        "summary": result.get("Simple Explanation", ""),
-        "simple_summary": result.get("Simple Explanation", ""),
+        "summary": simple_summary,
+        "simple_summary": simple_summary,
         "detailed_summary": result.get("Detailed Explanation", result.get("Generated Explanation", "")),
-        "references": result.get("References", []),
+        "references": references,
         "session_id": session_id,
         "report_ready": True,
     }

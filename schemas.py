@@ -23,6 +23,8 @@ class ReferenceItem(BaseModel):
     source: str | None = None
     paperId: str | None = None
     url: str | None = None
+    # Diseases this paper was cited for in the conversation.
+    diseases: list[str] = []
 
 
 class ChatResponse(BaseModel):
@@ -40,6 +42,8 @@ class SummaryRequest(BaseModel):
     gene_count: int = Field(default=5, ge=1, le=5)
     language: str | None = "en"
     model: str | None = None  # OpenRouter generation model id; None -> default
+    # The individual's conversation to add this disease's summary to.
+    session_id: str | None = None
 
 
 class SummaryResponse(BaseModel):

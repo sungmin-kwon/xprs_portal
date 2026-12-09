@@ -34,7 +34,9 @@ let pdfDownloadInProgress = false;
 const rareDetailItems = new Map();
 const stashedConversations = new Map(); // conversationKey -> chat nodes and session state
 let conversationBusy = false;
-const CONVERSATION_STORE_KEY = "xprs.dashboard.conversations";
+let summarisedDiseases = new Set(); // diseases with a summary in the current conversation
+// One conversation per (cohort, individual); the key changed with that move.
+const CONVERSATION_STORE_KEY = "xprs.workspace.conversations";
 const STORED_CONVERSATION_LIMIT = 50;
 
 const LANGUAGE_PREFERENCE_KEY = "xprs.language";
@@ -61,6 +63,14 @@ const UI_TEXT = {
     chatbotTitle: "Genetic Chatbot",
     generationModelLabel: "Answer model",
     followupPlaceholder: "Ask a question about XPRS genomics...",
+    askAboutDisease: (disease) => `Ask about ${disease}…`,
+    summariseDisease: (disease) => `Summarise ${disease}`,
+    showDiseaseEvidence: "Show this disease's evidence",
+    sharedReferences: "Cited for several diseases",
+    otherReferences: "Other",
+    newConversation: "Start a new conversation",
+    newConversationConfirm: "Start a new conversation for this individual? The current one will no longer be shown.",
+    pdfNeedsSummary: (disease) => `Summarise ${disease} to download its PDF report.`,
     referencesList: "References List",
     noReferencesYet: "No references yet.",
     referenceViewer: "Reference Abstract Viewer",
@@ -76,8 +86,8 @@ const UI_TEXT = {
     darkMode: "Dark Mode",
     lightMode: "Light Mode",
     generateSummaryAlert: "Select an individual to continue.",
-    conversationRestored: "Showing the earlier conversation for this disease. Generate Summary starts a new one.",
-    conversationExpired: "The earlier conversation for this disease is no longer available. Generate a new summary.",
+    conversationRestored: "Showing the earlier conversation with this individual.",
+    conversationExpired: "The earlier conversation with this individual is no longer available. Generate a new summary.",
     generateSummary: "Generate Summary",
     summaryLoading: "Generating Summary...",
     visualizationUnavailable: "Visualizations are unavailable. Try again.",
@@ -122,6 +132,14 @@ const UI_TEXT = {
     chatbotTitle: "유전 정보 챗봇",
     generationModelLabel: "답변 생성 모델",
     followupPlaceholder: "XPRS 유전체에 대해 질문하세요...",
+    askAboutDisease: (disease) => `${disease}에 대해 질문하세요…`,
+    summariseDisease: (disease) => `${disease} 요약 생성`,
+    showDiseaseEvidence: "이 질환의 근거 보기",
+    sharedReferences: "여러 질환에 인용됨",
+    otherReferences: "기타",
+    newConversation: "새 대화 시작",
+    newConversationConfirm: "이 개인의 새 대화를 시작할까요? 현재 대화는 더 이상 표시되지 않습니다.",
+    pdfNeedsSummary: (disease) => `PDF 보고서를 받으려면 ${disease} 요약을 먼저 생성하세요.`,
     referencesList: "참고문헌 목록",
     noReferencesYet: "아직 참고문헌이 없습니다.",
     referenceViewer: "논문초록 조회",
@@ -137,8 +155,8 @@ const UI_TEXT = {
     darkMode: "다크 모드",
     lightMode: "라이트 모드",
     generateSummaryAlert: "계속하려면 개인을 선택해 주세요.",
-    conversationRestored: "이 질환의 이전 대화를 표시합니다. XPRS 요약 생성을 누르면 새 대화를 시작합니다.",
-    conversationExpired: "이 질환의 이전 대화를 더 이상 불러올 수 없습니다. 요약을 새로 생성해 주세요.",
+    conversationRestored: "이 개인의 이전 대화를 표시합니다.",
+    conversationExpired: "이 개인의 이전 대화를 더 이상 불러올 수 없습니다. 요약을 새로 생성해 주세요.",
     generateSummary: "XPRS 요약 생성",
     summaryLoading: "요약 생성 중...",
     visualizationUnavailable: "시각화를 불러올 수 없습니다. 다시 시도해 주세요.",
@@ -319,6 +337,7 @@ function updateUIText() {
   syncPlotOverlayUI();
   syncDashboardNavigation();
   syncPrivacyDisclosure();
+  syncThreadLabels();
   restoreSelectedIndividual();
   announceDashboardEvent("ui-text-updated");
 }
@@ -383,6 +402,7 @@ function commitIndividualSelection(pid) {
   });
   window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
   syncDashboardNavigation();
+  syncChatInputContext();
   announceDashboardEvent("context-changed");
 }
 
@@ -765,6 +785,7 @@ async function loadDiseaseRegistry() {
     console.warn("Failed to load disease registry:", e);
     diseaseRegistry = {};
   }
+  syncChatInputContext();
 }
 
 function hasConversationHistory() {
@@ -794,6 +815,7 @@ function resetVisualizations() {
 
 function resetConversationState() {
   clearChat();
+  syncNewConversationButton();
   currentReferences = [];
   renderReferencesList([]);
   resetReferenceViewer();
@@ -802,26 +824,33 @@ function resetConversationState() {
   updateExportButtons();
 }
 
-function resetDashboardForIndividualChange() {
+function resetEvidenceForDiseaseChange() {
   window.XPRSRareVariantDrawer?.close();
   rareDetailItems.clear();
   rareDetailSequence = 0;
-  resetConversationState();
   resetVisualizations();
 }
 
-// ----------------------------
-// Per-disease conversations
-// ----------------------------
-// Each (cohort, individual, disease) keeps its own conversation. Switching
-// disease on this page moves the chat's DOM nodes aside, so a switch back is
-// instant and keeps everything, including the backend-log boxes. Across page
-// loads, only the session id and the reference list (public paper metadata)
-// are kept in sessionStorage; the messages are fetched back from the server,
-// so no private K-PREDICT results are written to browser storage.
+function resetDashboardForIndividualChange() {
+  resetEvidenceForDiseaseChange();
+  resetConversationState();
+  summarisedDiseases = new Set();
+}
 
-function conversationKey(pid = currentIndividualId, disease = getActiveDiseaseSlug()) {
-  return `${getActiveCohortSlug()}|${pid || ""}|${disease}`;
+// ----------------------------
+// One conversation per individual
+// ----------------------------
+// Each (cohort, individual) keeps one conversation that continues when the
+// selected disease changes. Every message is tagged with its disease, and a
+// divider marks where the selected disease changed. Answers still use one
+// disease's context: the one selected when the question was asked.
+// Changing the individual moves the chat's DOM nodes aside, so coming back is
+// instant. Across page loads, only the session id is kept in sessionStorage;
+// messages and references are fetched back from the server, so no private
+// K-PREDICT results are written to browser storage.
+
+function conversationKey(pid = currentIndividualId) {
+  return `${getActiveCohortSlug()}|${pid || ""}`;
 }
 
 function readStoredConversations() {
@@ -851,7 +880,7 @@ function rememberConversationSession(pid = currentIndividualId) {
   const entries = readStoredConversations();
   const key = conversationKey(pid);
   delete entries[key];
-  entries[key] = { sessionId: activeSessionId, references: currentReferences };
+  entries[key] = { sessionId: activeSessionId };
   writeStoredConversations(entries);
 }
 
@@ -865,21 +894,151 @@ function forgetConversationSession(key) {
 function stashCurrentConversation(pid = currentIndividualId) {
   const chat = $("chat");
   if (!pid || !chat || !hasConversationHistory()) return;
+  removeTrailingDividers();
   stashedConversations.set(conversationKey(pid), {
     nodes: Array.from(chat.childNodes),
     sessionId: activeSessionId,
     summaryIndividualId: activeSummaryIndividualId,
     references: currentReferences,
+    summarised: new Set(summarisedDiseases),
   });
   rememberConversationSession(pid);
 }
 
-function applyRestoredConversationState(pid, sessionId, references) {
+function applyRestoredConversationState(pid, sessionId, references, summarised) {
   activeSessionId = sessionId || null;
   activeSummaryIndividualId = sessionId ? pid : null;
   currentReferences = Array.isArray(references) ? references : [];
+  summarisedDiseases = new Set(summarised || []);
   renderReferencesList(currentReferences);
   updateExportButtons();
+}
+
+function diseaseLabel(slug) {
+  if (!slug) return "";
+  if (currentLanguage === "ko" && DISEASE_NAMES_KO[slug]) return DISEASE_NAMES_KO[slug];
+  return diseaseRegistry[slug]?.display_name || slug;
+}
+
+function diseaseChipHtml(slug) {
+  if (!slug) return "";
+  return `<button type="button" class="msg-disease-chip" data-disease="${escapeHtml(slug)}" title="${escapeHtml(t("showDiseaseEvidence"))}">${escapeHtml(diseaseLabel(slug))}</button>`;
+}
+
+// A divider marks where the selected disease changes in the thread. The one
+// at the end of the thread (the current disease) offers a summary when the
+// disease has none yet; dividers between restored messages are plain.
+function buildDiseaseDivider(slug, { offerSummary = true } = {}) {
+  const divider = document.createElement("div");
+  divider.className = "chat-divider";
+  divider.dataset.disease = slug;
+  const label = document.createElement("span");
+  label.className = "chat-divider__label";
+  label.textContent = diseaseLabel(slug);
+  divider.appendChild(label);
+  if (offerSummary && !summarisedDiseases.has(slug)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chat-divider__summarise";
+    button.dataset.disease = slug;
+    button.textContent = t("summariseDisease")(diseaseLabel(slug));
+    button.disabled = conversationBusy;
+    divider.appendChild(button);
+  }
+  return divider;
+}
+
+function lastThreadDisease() {
+  const rows = $("chat")?.querySelectorAll(".msg-row[data-disease]");
+  return rows?.length ? rows[rows.length - 1].dataset.disease : null;
+}
+
+function removeTrailingDividers() {
+  const chat = $("chat");
+  while (chat?.lastElementChild?.classList.contains("chat-divider")) {
+    chat.lastElementChild.remove();
+  }
+}
+
+// Called whenever the selected disease or the thread changes: mark the
+// current disease at the end of the thread if the last message belongs to
+// another one, and keep the input's context hint in step.
+function syncThreadDisease() {
+  const chat = $("chat");
+  syncChatInputContext();
+  syncNewConversationButton();
+  if (!chat) return;
+  removeTrailingDividers();
+  if (!hasConversationHistory()) return;
+  const slug = getActiveDiseaseSlug();
+  if (lastThreadDisease() === slug) return;
+  chat.appendChild(buildDiseaseDivider(slug));
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function markDiseaseSummarised(slug) {
+  summarisedDiseases.add(slug);
+  document.querySelectorAll(".chat-divider__summarise").forEach((button) => {
+    if (button.dataset.disease === slug) button.remove();
+  });
+  updateExportButtons();
+}
+
+function syncChatInputContext() {
+  const input = $("user-input");
+  if (!input) return;
+  input.placeholder = currentIndividualId
+    ? t("askAboutDisease")(diseaseLabel(getActiveDiseaseSlug()))
+    : t("followupPlaceholder");
+}
+
+function syncNewConversationButton() {
+  const button = $("new-conversation-btn");
+  if (!button) return;
+  button.hidden = !hasConversationHistory();
+  button.disabled = conversationBusy;
+  button.title = t("newConversation");
+  button.setAttribute("aria-label", t("newConversation"));
+}
+
+// Language changes relabel the disease names already in the thread.
+function syncThreadLabels() {
+  document.querySelectorAll("#chat .msg-disease-chip").forEach((chip) => {
+    chip.textContent = diseaseLabel(chip.dataset.disease);
+    chip.title = t("showDiseaseEvidence");
+  });
+  document.querySelectorAll("#chat .chat-divider").forEach((divider) => {
+    const label = divider.querySelector(".chat-divider__label");
+    if (label) label.textContent = diseaseLabel(divider.dataset.disease);
+    const button = divider.querySelector(".chat-divider__summarise");
+    if (button) button.textContent = t("summariseDisease")(diseaseLabel(divider.dataset.disease));
+  });
+  syncChatInputContext();
+  syncNewConversationButton();
+  if (currentReferences.length) renderReferencesList(currentReferences);
+}
+
+// Select a disease from the thread (answer chip, divider, PDF link) exactly
+// as the disease list would, so the evidence column follows.
+async function selectDiseaseFromThread(slug) {
+  if (!slug || conversationBusy) return false;
+  if (slug === getActiveDiseaseSlug()) return true;
+  const row = document.querySelector(`button.ws-disease[data-disease="${CSS.escape(slug)}"]`);
+  if (row?.disabled) return false;
+  await switchDisease(slug);
+  if (typeof renderWorkspace === "function") renderWorkspace();
+  return getActiveDiseaseSlug() === slug;
+}
+
+function startNewConversation() {
+  if (conversationBusy || !hasConversationHistory()) return;
+  if (!window.confirm(t("newConversationConfirm"))) return;
+  forgetConversationSession(conversationKey());
+  stashedConversations.delete(conversationKey());
+  resetConversationState();
+  summarisedDiseases = new Set();
+  setStatus($("chat-status"), "");
+  syncThreadDisease();
 }
 
 async function restoreConversation(pid = currentIndividualId) {
@@ -891,7 +1050,8 @@ async function restoreConversation(pid = currentIndividualId) {
   if (stashed && chat) {
     stashedConversations.delete(key);
     chat.replaceChildren(...stashed.nodes);
-    applyRestoredConversationState(pid, stashed.sessionId, stashed.references);
+    applyRestoredConversationState(pid, stashed.sessionId, stashed.references, stashed.summarised);
+    syncThreadDisease();
     chat.scrollTop = chat.scrollHeight;
     return true;
   }
@@ -900,7 +1060,6 @@ async function restoreConversation(pid = currentIndividualId) {
   if (!stored?.sessionId) return false;
   const params = new URLSearchParams({
     individual_id: pid,
-    disease: getActiveDiseaseSlug(),
     cohort: getActiveCohortSlug(),
   });
   let data;
@@ -917,43 +1076,56 @@ async function restoreConversation(pid = currentIndividualId) {
     console.warn("Conversation restore failed:", error);
     return false;
   }
-  // The user may have switched disease or individual while this loaded, or
-  // started a new summary.
+  // The user may have changed individual while this loaded, or started a
+  // new summary.
   if (key !== conversationKey() || hasConversationHistory() || conversationBusy) return false;
   const messages = Array.isArray(data.messages) ? data.messages : [];
   if (!messages.length) return false;
 
+  summarisedDiseases = new Set(data.summarised_diseases || []);
+  let previousDisease = null;
   for (const message of messages) {
+    if (previousDisease && message.disease && message.disease !== previousDisease) {
+      chat.appendChild(buildDiseaseDivider(message.disease, { offerSummary: false }));
+    }
+    previousDisease = message.disease || previousDisease;
     if (message.role === "user") {
-      addMessage("user", message.content);
+      addMessage("user", message.content, { disease: message.disease });
     } else {
       addMessage("bot", message.content, {
-        individualId: pid,
-        modelName: data.generation_model || activeModelName,
+        disease: message.disease,
+        modelName: message.model || data.generation_model || activeModelName,
       });
     }
   }
-  applyRestoredConversationState(pid, stored.sessionId, stored.references);
+  applyRestoredConversationState(pid, stored.sessionId, data.references, data.summarised_diseases);
+  syncThreadDisease();
   setStatus($("chat-status"), t("conversationRestored"));
   return true;
 }
 
 function setConversationBusy(isBusy) {
   conversationBusy = isBusy;
+  document.querySelectorAll(".chat-divider__summarise").forEach((button) => {
+    button.disabled = isBusy;
+  });
+  syncNewConversationButton();
   announceDashboardEvent("busy-changed");
 }
 
+// The thread continues; only the evidence column changes.
 async function switchDisease(slug) {
   const pid = currentIndividualId;
   if (!pid || !slug || slug === getActiveDiseaseSlug()) return;
   if (conversationBusy) return;
   const plotsWereShown = Boolean(currentDensityData || currentManhattanData);
-  stashCurrentConversation(pid);
   setStatus($("chat-status"), "");
-  resetDashboardForIndividualChange();
+  resetEvidenceForDiseaseChange();
   currentDiseaseSlug = slug;
   commitIndividualSelection(pid);
-  await Promise.all([loadIndividualEvidence(pid), restoreConversation(pid)]);
+  syncThreadDisease();
+  updateExportButtons();
+  await loadIndividualEvidence(pid);
   if (plotsWereShown && pid === currentIndividualId) ensureVisualizationsForIndividual(pid);
 }
 
@@ -1031,7 +1203,7 @@ function injectCitationLinks(containerEl) {
   });
 }
 
-function injectPdfDownloadLinks(containerEl) {
+function injectPdfDownloadLinks(containerEl, disease = "") {
   if (!containerEl) return;
 
   const phrases = [
@@ -1068,6 +1240,7 @@ function injectPdfDownloadLinks(containerEl) {
       link.href = "#";
       link.className = "chat-pdf-link";
       link.dataset.action = "download-pdf-report";
+      if (disease) link.dataset.disease = disease;
       link.textContent = match;
       fragment.appendChild(link);
       lastIndex = offset + match.length;
@@ -1310,6 +1483,7 @@ function addMessage(role, text, options = {}) {
 
   const row = document.createElement("div");
   row.className = `msg-row ${role === "user" ? "user-row" : "bot-row"}`;
+  if (options.disease) row.dataset.disease = options.disease;
 
   const bubble = document.createElement("div");
   bubble.className = `msg-bubble ${role}`;
@@ -1317,8 +1491,10 @@ function addMessage(role, text, options = {}) {
   if (role === "bot") {
     const modelName = String(options.modelName || activeModelName || "").trim();
     const shouldShowModel = options.showModel !== false && modelName && modelName.toLowerCase() !== "ai";
-    const individualLabel = options.individualId
-      ? `<div class="msg-individual-id">Individual: ${escapeHtml(options.individualId)}</div>`
+    // The conversation belongs to one individual; each answer names the
+    // disease whose context it used.
+    const individualLabel = options.disease
+      ? `<div class="msg-disease-row">${diseaseChipHtml(options.disease)}</div>`
       : "";
     const modelLabel = !shouldShowModel
       ? ""
@@ -1329,7 +1505,7 @@ function addMessage(role, text, options = {}) {
     renderMath(bubble);
     injectOpenTargetsCitations(bubble);
     injectCitationLinks(bubble);
-    injectPdfDownloadLinks(bubble);
+    injectPdfDownloadLinks(bubble, options.disease);
     injectPaperIds(bubble);
   } else {
     bubble.innerHTML = escapeHtml(text || "");
@@ -1338,6 +1514,7 @@ function addMessage(role, text, options = {}) {
   row.appendChild(bubble);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
+  syncNewConversationButton();
 }
 
 function appendLoadingBubbleLog(message) {
@@ -1520,10 +1697,17 @@ function updateExportButtons() {
       closeExportMenu();
     }
   }
-  ["download-pdf-btn", "download-chat-md-btn", "download-chat-json-btn"].forEach((id) => {
+  ["download-chat-md-btn", "download-chat-json-btn"].forEach((id) => {
     const btn = $(id);
     if (btn) btn.disabled = !enabled;
   });
+  // The PDF report covers the selected disease, which needs its own summary.
+  const pdfBtn = $("download-pdf-btn");
+  if (pdfBtn) {
+    const hasSummary = summarisedDiseases.has(getActiveDiseaseSlug());
+    pdfBtn.disabled = !enabled || !hasSummary;
+    pdfBtn.title = hasSummary ? "" : t("pdfNeedsSummary")(diseaseLabel(getActiveDiseaseSlug()));
+  }
 }
 
 function openExportMenu() {
@@ -1643,6 +1827,10 @@ async function fetchDownload(url, options = {}, fallbackFilename = "download.bin
 async function downloadPdfReport() {
   if (!activeSessionId || !activeSummaryIndividualId) {
     setStatus($("chat-status"), t("exportUnavailable"));
+    return;
+  }
+  if (!summarisedDiseases.has(getActiveDiseaseSlug())) {
+    setStatus($("chat-status"), t("pdfNeedsSummary")(diseaseLabel(getActiveDiseaseSlug())));
     return;
   }
   if (pdfDownloadInProgress) return;
@@ -1839,7 +2027,7 @@ function renderReferencesList(refs) {
     refsStatus.textContent = `${refs.length} source${refs.length === 1 ? "" : "s"}`;
   }
 
-  el.innerHTML = refs.map((r) => {
+  const renderItem = (r) => {
     const n = r.n ?? "";
     const title = escapeHtml(r.title || "Untitled");
     const gene = escapeHtml(r.gene || "");
@@ -1884,7 +2072,35 @@ function renderReferencesList(refs) {
         </div>
       </div>
     `;
-  }).join("");
+  };
+
+  // Grouped by the disease each paper was cited for, in the order the
+  // diseases entered the conversation; papers cited for two or more diseases
+  // form their own group first. With one disease the list stays flat.
+  const sorted = [...refs].sort((a, b) => Number(a?.n || 0) - Number(b?.n || 0));
+  const diseaseOrder = [];
+  sorted.forEach((r) => (r.diseases || []).forEach((slug) => {
+    if (!diseaseOrder.includes(slug)) diseaseOrder.push(slug);
+  }));
+  const shared = sorted.filter((r) => (r.diseases || []).length > 1);
+  if (diseaseOrder.length < 2 && !shared.length) {
+    el.innerHTML = sorted.map(renderItem).join("");
+    return;
+  }
+  const groups = [];
+  if (shared.length) groups.push({ key: "shared", title: t("sharedReferences"), items: shared });
+  diseaseOrder.forEach((slug) => {
+    const items = sorted.filter((r) => (r.diseases || []).length === 1 && r.diseases[0] === slug);
+    if (items.length) groups.push({ key: slug, title: diseaseLabel(slug), items });
+  });
+  const untagged = sorted.filter((r) => !(r.diseases || []).length);
+  if (untagged.length) groups.push({ key: "other", title: t("otherReferences"), items: untagged });
+  el.innerHTML = groups.map((group) => `
+    <div class="ref-group" data-ref-group="${escapeHtml(group.key)}">
+      <div class="ref-group__title"><span>${escapeHtml(group.title)}</span><span class="ref-group__count">${group.items.length}</span></div>
+      ${group.items.map(renderItem).join("")}
+    </div>
+  `).join("");
 }
 
 function preferredNcbiPaperUrl(record) {
@@ -2317,11 +2533,12 @@ async function generateSummary() {
   const pid = currentIndividualId || getSelectedIndividualId();
   const geneCount = getSummaryGeneCount();
   const language = currentLanguage;
+  const disease = getActiveDiseaseSlug();
   if (!pid) return;
 
   commitIndividualSelection(pid);
   setConversationBusy(true);
-  resetConversationState();
+  // The summary joins this individual's conversation; it no longer clears it.
   currentLanguage = language;
   updateUIText();
   syncLanguageToggle();
@@ -2336,11 +2553,12 @@ async function generateSummary() {
   try {
     const summary = await runTaskStream("/api/summary/start", {
       individual_id: pid,
-      disease: getActiveDiseaseSlug(),
+      disease,
       cohort: getActiveCohortSlug(),
       gene_count: geneCount,
       language,
       model: selectedGenerationModel,
+      session_id: activeSessionId,
     }, {
       onProgress: (message) => {
         appendLoadingBubbleLog(message);
@@ -2349,7 +2567,9 @@ async function generateSummary() {
     
     activeSessionId = summary.session_id || null;
     activeSummaryIndividualId = pid;
+    // The full conversation list, renumbered on the server.
     currentReferences = Array.isArray(summary.references) ? summary.references : [];
+    markDiseaseSummarised(disease);
     lastSelectedIndividualId = pid;
     setCurrentIndividualLabel(pid);
     updateExportButtons();
@@ -2358,7 +2578,7 @@ async function generateSummary() {
     appendBackendLogBox(backendLogHtml);
     
     addMessage("bot", summary.simple_summary || summary.summary || "(No summary returned)", {
-      individualId: pid,
+      disease,
       modelName: selectedGenerationModel || activeModelName,
     });
     renderReferencesList(currentReferences);
@@ -2369,7 +2589,7 @@ async function generateSummary() {
     removeLoadingBubble();
     appendBackendLogBox(backendLogHtml);
     addMessage("bot", e.message || "Summary generation failed.", {
-      individualId: pid,
+      disease,
       showModel: false,
     });
     setStatus($("chat-status"), "");
@@ -2386,9 +2606,14 @@ async function generateSummary() {
 async function sendFollowup() {
   const pid = currentIndividualId || getSelectedIndividualId();
   const q = ($("user-input").value || "").trim();
+  const disease = getActiveDiseaseSlug();
   if (!q) return;
 
-  addMessage("user", q);
+  removeTrailingDividers();
+  if (hasConversationHistory() && lastThreadDisease() !== disease) {
+    $("chat").appendChild(buildDiseaseDivider(disease, { offerSummary: false }));
+  }
+  addMessage("user", q, { disease });
   $("user-input").value = "";
 
   $("send-btn").disabled = true;
@@ -2400,7 +2625,7 @@ async function sendFollowup() {
   try {
     const res = await runTaskStream("/api/chat/start", {
       individual_id: pid,
-      disease: getActiveDiseaseSlug(),
+      disease,
       cohort: getActiveCohortSlug(),
       query: q,
       session_id: activeSessionId,
@@ -2420,14 +2645,16 @@ async function sendFollowup() {
     }
     updateExportButtons();
     if (Array.isArray(res.references)) {
-      currentReferences = mergeReferences(currentReferences, res.references);
+      // The server returns the whole conversation's list, with the diseases
+      // each paper was cited for.
+      currentReferences = mergeReferences([], res.references);
       renderReferencesList(currentReferences);
     }
     const backendLogHtml = captureLoadingBubbleLogHtml();
     removeLoadingBubble();
     appendBackendLogBox(backendLogHtml);
     addMessage("bot", res.answer || "(No answer returned)", {
-      individualId: pid,
+      disease,
       modelName: selectedGenerationModel || activeModelName,
     });
     rememberConversationSession(pid);
@@ -2436,7 +2663,7 @@ async function sendFollowup() {
     const backendLogHtml = captureLoadingBubbleLogHtml();
     removeLoadingBubble();
     appendBackendLogBox(backendLogHtml);
-    addMessage("bot", `⚠️ Error: ${e.message}`, { individualId: pid, showModel: false });
+    addMessage("bot", `⚠️ Error: ${e.message}`, { disease, showModel: false });
   } finally {
     $("send-btn").disabled = false;
     setConversationBusy(false);
@@ -2467,10 +2694,24 @@ function wireReferenceClicks() {
       return;
     }
 
+    const diseaseChip = e.target?.closest?.(".msg-disease-chip[data-disease]");
+    if (diseaseChip) {
+      e.preventDefault();
+      await selectDiseaseFromThread(diseaseChip.dataset.disease);
+      return;
+    }
+    const summariseButton = e.target?.closest?.(".chat-divider__summarise[data-disease]");
+    if (summariseButton) {
+      e.preventDefault();
+      if (await selectDiseaseFromThread(summariseButton.dataset.disease)) await generateSummary();
+      return;
+    }
     const pdfLink = e.target?.closest?.("a.chat-pdf-link[data-action='download-pdf-report']");
     if (pdfLink) {
       e.preventDefault();
       try {
+        // A summary's PDF link is for that summary's disease.
+        if (pdfLink.dataset.disease && !(await selectDiseaseFromThread(pdfLink.dataset.disease))) return;
         await downloadPdfReport();
       } catch (err) {
         console.error(err);
@@ -2563,6 +2804,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   wireReferenceClicks();
   $("header-generate-btn")?.addEventListener("click", generateSummary);
+  $("new-conversation-btn")?.addEventListener("click", startNewConversation);
   $("send-btn").addEventListener("click", sendFollowup);
   $("export-menu-btn")?.addEventListener("click", (e) => {
     e.stopPropagation();

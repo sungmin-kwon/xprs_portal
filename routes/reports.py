@@ -8,7 +8,7 @@ from disease_registry import enabled_disease_config, get_disease_config
 from kpredict_access import require_kpredict_access
 from pdf_report import build_pdf_report
 from schemas import ReportPdfRequest
-from session_logs import load_session_log_by_id
+from session_logs import disease_block, disease_view, load_session_log_by_id
 
 router = APIRouter()
 
@@ -34,8 +34,11 @@ def export_pdf_report(req: ReportPdfRequest, request: Request):
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    # The conversation may span diseases; the report covers the one asked for.
+    if not disease_block(session, disease_config.slug).get("report_payload"):
+        raise HTTPException(status_code=404, detail="No summary for this disease in this conversation")
     pdf_bytes = build_pdf_report(
-        session=session,
+        session=disease_view(session, disease_config.slug),
         density_image_data=req.density_image_data,
         gene_chart_image_data=req.gene_chart_image_data,
     )
