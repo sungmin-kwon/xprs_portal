@@ -1,7 +1,7 @@
 // Individual workspace (/individual): one page per individual across diseases.
 //
 // dashboard.js still runs the chat, plots, rare-variant panel and references,
-// and keeps one conversation per disease. This script adds what is specific to
+// and keeps one conversation per individual. This script adds what is specific to
 // the workspace: the individual strip, the disease list, the trait groups, the
 // evidence-column heading, and automatic plot loading. It reacts to the
 // `xprs:*` events that dashboard.js dispatches instead of patching it.
@@ -37,6 +37,15 @@ const WORKSPACE_TEXT = {
     chipTraits: (count, total) => `${count} of ${total} traits in top/bottom 5%`,
     flagged: (count) => `${count} in top/bottom 5%`,
     chatContextTitle: "Questions are answered with this disease's context",
+    standoutTop: "Diseases in the top 10% of the cohort",
+    standoutAlert: "Rare-variant alerts in disease panels",
+    standoutCarrier: "Carrier findings in disease panels",
+    standoutTraits: "Traits in the top or bottom 5%",
+    standoutPrsNote: "Each percentile is this individual's position within the cohort for one disease model. It is not a disease probability, and percentiles are not comparable as risk across diseases.",
+    standoutRareNote: "Rare-variant findings are listed separately from the PRS and are never combined with it.",
+    standoutTraitNote: "A high or low trait percentile is not a risk in itself.",
+    standoutSelect: "Select this disease",
+    standoutShowTrait: "Show in the trait list",
     disclaimerButton: "Not a diagnostic tool",
     loading: "Loading…",
     loadFailed: "Could not load this individual's results.",
@@ -97,6 +106,15 @@ const WORKSPACE_TEXT = {
     chipTraits: (count, total) => `형질 ${total}개 중 ${count}개가 상·하위 5%`,
     flagged: (count) => `상·하위 5% ${count}개`,
     chatContextTitle: "질문은 이 질환의 정보로 답변됩니다",
+    standoutTop: "코호트 상위 10% 질환",
+    standoutAlert: "질환 패널의 희귀 변이 주의 소견",
+    standoutCarrier: "질환 패널의 보인자 소견",
+    standoutTraits: "상·하위 5% 형질",
+    standoutPrsNote: "각 백분위는 질환 모델별 코호트 내 이 개인의 상대적 위치입니다. 발병 확률이 아니며, 질환 간 위험도로 비교할 수 없습니다.",
+    standoutRareNote: "희귀 변이 소견은 PRS와 별도로 표시되며 PRS와 합산되지 않습니다.",
+    standoutTraitNote: "형질 백분위가 높거나 낮다는 것 자체가 위험을 뜻하지는 않습니다.",
+    standoutSelect: "이 질환 선택",
+    standoutShowTrait: "형질 목록에서 보기",
     disclaimerButton: "진단 도구가 아닙니다",
     loading: "불러오는 중…",
     loadFailed: "이 개인의 결과를 불러오지 못했습니다.",
@@ -154,6 +172,7 @@ const workspaceState = {
   openTraitGroup: null,
   loading: false,
   failed: false,
+  standout: null, // open "what stands out" list: top | alert | carrier | traits
   genes: { key: "", requestId: 0, data: null, failed: false },
   density: { key: "", requestId: 0, data: null, failed: false },
 };
@@ -365,11 +384,16 @@ function renderStrip() {
   const traitTails = traits.filter(traitIsTail).length;
   const details = [wt("modelsApply", selectable.length, diseases.length)];
   if (traits.length) details.push(wt("traitCount", traits.length));
+  const chip = (kind, modifier, text) => {
+    const open = workspaceState.standout === kind;
+    return `<button type="button" class="ws-chip${modifier}" data-standout="${kind}" aria-haspopup="dialog"
+        aria-controls="workspace-standout" aria-expanded="${open}">${escapeHtml(text)}<span class="material-symbols-outlined ws-chip__caret" aria-hidden="true">${open ? "expand_less" : "expand_more"}</span></button>`;
+  };
   const chips = [];
-  if (top) chips.push(`<span class="ws-chip ws-chip--high">${escapeHtml(wt("chipTop10", top))}</span>`);
-  if (alertPanels) chips.push(`<span class="ws-chip ws-chip--alert">${escapeHtml(wt("chipAlert", alertPanels))}</span>`);
-  if (carrierPanels) chips.push(`<span class="ws-chip">${escapeHtml(wt("chipCarrier", carrierPanels))}</span>`);
-  if (traitTails) chips.push(`<span class="ws-chip">${escapeHtml(wt("chipTraits", traitTails, traits.length))}</span>`);
+  if (top) chips.push(chip("top", " ws-chip--high", wt("chipTop10", top)));
+  if (alertPanels) chips.push(chip("alert", " ws-chip--alert", wt("chipAlert", alertPanels)));
+  if (carrierPanels) chips.push(chip("carrier", "", wt("chipCarrier", carrierPanels)));
+  if (traitTails) chips.push(chip("traits", "", wt("chipTraits", traitTails, traits.length)));
   strip.innerHTML = `
     <div class="ws-strip__who">
       <span class="material-symbols-outlined ws-strip__icon" aria-hidden="true">person</span>
@@ -380,6 +404,123 @@ function renderStrip() {
     </div>
     <div class="ws-strip__chips">${chips.join("")}</div>
     ${disclaimerButtonHtml()}`;
+  renderStandout();
+}
+
+// ----------------------------
+// What stands out: the strip's chips open the diseases or traits they count
+// ----------------------------
+// Built from the data already on the page; nothing is sent to a model. PRS
+// percentiles and rare-variant findings stay in separate lists.
+function standoutTraitRows() {
+  const groups = workspaceState.traits?.groups || [];
+  return groups.flatMap((group) => (group.traits || [])
+    .filter(traitIsTail)
+    .map((trait) => ({ group: group.key, label: trait.label, percentile: Number(trait.percentile) })))
+    .sort((a, b) => Math.abs(b.percentile - 50) - Math.abs(a.percentile - 50));
+}
+
+function standoutDiseaseRow(item, trailing) {
+  const name = escapeHtml(workspaceDiseaseName(item));
+  if (!isDiseaseSelectable(item)) {
+    const status = item.enabled === false ? wt("noData") : wt("notApplicable");
+    return `<li class="ws-standout__item is-unavailable"><span class="ws-standout__name">${name}</span>
+      <span class="ws-standout__value">${trailing}<span class="ws-muted">${escapeHtml(status)}</span></span></li>`;
+  }
+  return `<li><button type="button" class="ws-standout__item" data-standout-disease="${escapeHtml(item.slug)}"
+      title="${escapeHtml(wt("standoutSelect"))}"${conversationBusy ? " disabled" : ""}>
+      <span class="ws-standout__name">${name}</span><span class="ws-standout__value">${trailing}</span></button></li>`;
+}
+
+function standoutContent(kind) {
+  const diseases = workspaceState.diseases;
+  if (kind === "top") {
+    const rows = diseases
+      .filter((item) => isDiseaseSelectable(item) && diseasePercentile(item) >= WORKSPACE_TOP_PERCENTILE)
+      .sort((a, b) => diseasePercentile(b) - diseasePercentile(a))
+      .map((item) => {
+        const fraction = diseasePercentile(item);
+        return standoutDiseaseRow(item, `<span class="ws-standout__pct" style="color:${workspacePercentileColor(fraction)}">${escapeHtml(formatWorkspacePercentile(fraction))}</span>`);
+      });
+    return { title: wt("standoutTop"), rows, note: wt("standoutPrsNote") };
+  }
+  if (kind === "alert" || kind === "carrier") {
+    const field = kind === "alert" ? "alerts" : "carriers";
+    const rows = diseases
+      .filter((item) => panelCounts(item)[field] > 0)
+      .sort((a, b) => panelCounts(b)[field] - panelCounts(a)[field])
+      .map((item) => {
+        const count = panelCounts(item)[field];
+        const badge = `<span class="ws-badge ws-badge--${kind}">${escapeHtml(wt(kind))}${count > 1 ? ` ${count}` : ""}</span>`;
+        return standoutDiseaseRow(item, badge);
+      });
+    return { title: wt(kind === "alert" ? "standoutAlert" : "standoutCarrier"), rows, note: wt("standoutRareNote") };
+  }
+  if (kind === "traits") {
+    const names = TRAIT_GROUP_NAMES[currentLanguage] || TRAIT_GROUP_NAMES.en;
+    const rows = standoutTraitRows().map((trait) => `
+      <li><button type="button" class="ws-standout__item" data-standout-trait-group="${escapeHtml(trait.group)}"
+          data-standout-trait="${escapeHtml(trait.label)}" title="${escapeHtml(wt("standoutShowTrait"))}">
+        <span class="ws-standout__name">${escapeHtml(trait.label)}<span class="ws-muted"> · ${escapeHtml(names[trait.group] || trait.group)}</span></span>
+        <span class="ws-standout__pct">${escapeHtml(trait.percentile.toFixed(1))}</span></button></li>`);
+    return { title: wt("standoutTraits"), rows, note: wt("standoutTraitNote") };
+  }
+  return { title: "", rows: [], note: "" };
+}
+
+function placeStandout() {
+  const panel = $("workspace-standout");
+  if (!panel || panel.hidden) return;
+  const chip = document.querySelector(`.ws-chip[data-standout="${workspaceState.standout}"]`);
+  if (!chip) return;
+  const rect = chip.getBoundingClientRect();
+  const width = panel.offsetWidth || 340;
+  panel.style.top = `${Math.round(rect.bottom + 6)}px`;
+  panel.style.left = `${Math.round(Math.max(16, Math.min(rect.left, window.innerWidth - width - 16)))}px`;
+}
+
+function renderStandout() {
+  const panel = $("workspace-standout");
+  if (!panel) return;
+  const kind = workspaceState.standout;
+  const content = kind ? standoutContent(kind) : null;
+  if (!content?.rows.length || !document.querySelector(`.ws-chip[data-standout="${kind}"]`)) {
+    if (kind) workspaceState.standout = null;
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.innerHTML = `
+    <h3 id="workspace-standout-title">${escapeHtml(content.title)}</h3>
+    <ul class="ws-standout__list">${content.rows.join("")}</ul>
+    <p class="ws-standout__note">${escapeHtml(content.note)}</p>`;
+  panel.hidden = false;
+  placeStandout();
+}
+
+// Updates the chips in place, so a chip keeps keyboard focus when toggled.
+function setStandout(kind) {
+  if (workspaceState.standout === kind) return;
+  workspaceState.standout = kind;
+  document.querySelectorAll(".ws-chip[data-standout]").forEach((chip) => {
+    const open = chip.dataset.standout === kind;
+    chip.setAttribute("aria-expanded", String(open));
+    const caret = chip.querySelector(".ws-chip__caret");
+    if (caret) caret.textContent = open ? "expand_less" : "expand_more";
+  });
+  renderStandout();
+}
+
+function showTraitInList(groupKey, label) {
+  workspaceState.openTraitGroup = groupKey;
+  renderTraits();
+  const rows = document.querySelectorAll("#workspace-traits .ws-trait");
+  const row = [...rows].find((element) => element.querySelector(".ws-trait__name")?.textContent === label);
+  const target = row || document.querySelector(`.ws-trait-group__toggle[data-trait-group="${CSS.escape(groupKey)}"]`);
+  if (!target) return;
+  target.scrollIntoView({ block: "nearest" });
+  target.classList.add("is-flash");
+  window.setTimeout(() => target.classList.remove("is-flash"), 1600);
 }
 
 function renderEvidenceHeading() {
@@ -615,6 +756,7 @@ async function loadWorkspaceData(pid) {
   workspaceState.failed = false;
   workspaceState.diseases = [];
   workspaceState.traits = null;
+  workspaceState.standout = null;
   renderWorkspace();
   const cohort = getActiveCohortSlug();
   try {
@@ -672,11 +814,34 @@ function onWorkspaceContextChanged() {
 }
 
 document.addEventListener("xprs:context-changed", onWorkspaceContextChanged);
-document.addEventListener("xprs:busy-changed", renderDiseaseList);
+document.addEventListener("xprs:busy-changed", () => {
+  renderDiseaseList();
+  renderStandout();
+});
 document.addEventListener("xprs:ui-text-updated", renderWorkspace);
 document.addEventListener("xprs:theme-changed", renderWorkspace);
 
 document.addEventListener("click", (event) => {
+  const standoutChip = event.target.closest?.(".ws-chip[data-standout]");
+  if (standoutChip) {
+    const kind = standoutChip.dataset.standout;
+    setStandout(workspaceState.standout === kind ? null : kind);
+    return;
+  }
+  const standoutDisease = event.target.closest?.("[data-standout-disease]");
+  if (standoutDisease) {
+    if (standoutDisease.disabled) return;
+    setStandout(null);
+    void switchDisease(standoutDisease.dataset.standoutDisease).then(renderWorkspace);
+    return;
+  }
+  const standoutTrait = event.target.closest?.("[data-standout-trait-group]");
+  if (standoutTrait) {
+    setStandout(null);
+    showTraitInList(standoutTrait.dataset.standoutTraitGroup, standoutTrait.dataset.standoutTrait);
+    return;
+  }
+  if (workspaceState.standout && !event.target.closest?.("#workspace-standout")) setStandout(null);
   const disease = event.target.closest?.(".ws-disease[data-disease]");
   if (disease && !disease.disabled) {
     void switchDisease(disease.dataset.disease).then(renderWorkspace);
@@ -783,11 +948,14 @@ function wireIndividualPicker() {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setDisclaimerOpen(false);
+    if (event.key !== "Escape") return;
+    setDisclaimerOpen(false);
+    setStandout(null);
   });
   window.addEventListener("resize", () => {
     placePicker();
     placeDisclaimer();
+    placeStandout();
   });
 }
 

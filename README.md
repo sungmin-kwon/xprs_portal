@@ -52,6 +52,10 @@ when papers for the selected genes are available.
   the cohort PRS density, the top and bottom gene contributions, the
   rare-variant findings (K-PREDICT) and a downloadable PDF report for that
   disease. Common- and rare-variant evidence are never combined into one score.
+- The individual bar's chips (diseases in the top 10%, rare-variant panel
+  alerts and carrier findings, traits in the top or bottom 5%) open the list
+  behind each count; a disease opens its evidence, a trait its group. PRS and
+  rare-variant findings are listed separately.
 - The **chatbot** keeps one conversation per individual. Switching disease
   changes the evidence column and the conversation continues; a divider marks
   the switch and offers that disease's summary if it has none yet. Each
@@ -59,7 +63,10 @@ when papers for the selected genes are available.
   asked, and is tagged with it (the tag selects that disease). References are
   numbered across the conversation and grouped by the disease they were cited
   for, with papers cited for two or more diseases in their own group.
-  Questions that combine several diseases are not supported yet.
+  Questions that combine several diseases are not supported yet. A question
+  that names another disease shows a hint before it is sent, with the choice
+  to ask it with that disease selected or with the current one (matched by
+  disease name in English and Korean, in the browser).
 - The individual picker's **Filter** (K-PREDICT) narrows the list by one
   disease's PRS percentile band, rare-variant status and panel gene, and opens
   a match on that disease. A finding drawer gives the underlying ClinVar,

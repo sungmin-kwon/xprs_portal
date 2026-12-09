@@ -71,6 +71,11 @@ const UI_TEXT = {
     newConversation: "Start a new conversation",
     newConversationConfirm: "Start a new conversation for this individual? The current one will no longer be shown.",
     pdfNeedsSummary: (disease) => `Summarise ${disease} to download its PDF report.`,
+    mentionOther: (mentioned, active) => `Your question mentions ${mentioned}. Answers use ${active}'s context only.`,
+    mentionCombined: (mentioned, active) => `Your question mentions ${mentioned}. Questions that combine diseases are not supported yet; answers use ${active}'s context only.`,
+    mentionUnavailable: (names) => `Not available for this individual: ${names}.`,
+    askWithDisease: (disease) => `Ask about ${disease}`,
+    dismissHint: "Dismiss",
     referencesList: "References List",
     noReferencesYet: "No references yet.",
     referenceViewer: "Reference Abstract Viewer",
@@ -140,6 +145,11 @@ const UI_TEXT = {
     newConversation: "새 대화 시작",
     newConversationConfirm: "이 개인의 새 대화를 시작할까요? 현재 대화는 더 이상 표시되지 않습니다.",
     pdfNeedsSummary: (disease) => `PDF 보고서를 받으려면 ${disease} 요약을 먼저 생성하세요.`,
+    mentionOther: (mentioned, active) => `질문에 ${mentioned}이(가) 언급되어 있습니다. 답변은 ${active} 정보만 사용합니다.`,
+    mentionCombined: (mentioned, active) => `질문에 ${mentioned}이(가) 언급되어 있습니다. 여러 질환을 함께 다루는 질문은 아직 지원되지 않으며, 답변은 ${active} 정보만 사용합니다.`,
+    mentionUnavailable: (names) => `이 개인에게는 사용할 수 없음: ${names}.`,
+    askWithDisease: (disease) => `${disease}에 대해 질문`,
+    dismissHint: "닫기",
     referencesList: "참고문헌 목록",
     noReferencesYet: "아직 참고문헌이 없습니다.",
     referenceViewer: "논문초록 조회",
@@ -338,6 +348,7 @@ function updateUIText() {
   syncDashboardNavigation();
   syncPrivacyDisclosure();
   syncThreadLabels();
+  renderMentionHint();
   restoreSelectedIndividual();
   announceDashboardEvent("ui-text-updated");
 }
@@ -832,9 +843,131 @@ function resetEvidenceForDiseaseChange() {
 }
 
 function resetDashboardForIndividualChange() {
+  hideMentionHint();
   resetEvidenceForDiseaseChange();
   resetConversationState();
   summarisedDiseases = new Set();
+}
+
+// ----------------------------
+// Disease mentioned in a question
+// ----------------------------
+// Answers use the selected disease's context only. When a question names
+// another disease, say so before sending and offer to ask with that disease
+// selected instead. Matching is by name only; nothing is sent to the server.
+const DISEASE_MENTION_TERMS = {
+  breast_cancer: ["breast cancer", "유방암"],
+  type2_diabetes: ["type 2 diabetes", "type II diabetes", "diabetes", "T2D", "T2DM", "당뇨"],
+  gastric_cancer: ["gastric cancer", "stomach cancer", "위암"],
+  colorectal_cancer: ["colorectal cancer", "colon cancer", "rectal cancer", "bowel cancer", "CRC", "대장암", "결장암", "직장암"],
+  uterine_cancer: ["uterine cancer", "endometrial cancer", "자궁암", "자궁내막암"],
+  thyroid_cancer: ["thyroid cancer", "갑상선암"],
+  prostate_cancer: ["prostate cancer", "전립선암"],
+  pancreatic_cancer: ["pancreatic cancer", "pancreas cancer", "췌장암"],
+  coronary_artery_disease: ["coronary artery disease", "coronary heart disease", "CAD", "관상동맥"],
+  myocardial_infarction: ["myocardial infarction", "heart attack", "MI", "심근경색"],
+};
+
+let pendingMention = null; // { question, disease } while the hint is shown
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Abbreviations (all capitals) match case-sensitively as whole words, other
+// English terms case-insensitively as whole words, Korean terms anywhere
+// (Korean attaches particles directly to the noun).
+function mentionPattern(term) {
+  if (/[^\x00-\x7F]/.test(term)) return new RegExp(escapeRegExp(term));
+  const body = escapeRegExp(term).replace(/ /g, "\\s+");
+  return term === term.toUpperCase()
+    ? new RegExp(`\\b${body}\\b`)
+    : new RegExp(`\\b${body}\\b`, "i");
+}
+
+function diseasesMentioned(text) {
+  const slugs = new Set([...Object.keys(DISEASE_MENTION_TERMS), ...Object.keys(diseaseRegistry)]);
+  return [...slugs].filter((slug) => {
+    const terms = [...(DISEASE_MENTION_TERMS[slug] || []), diseaseRegistry[slug]?.display_name].filter(Boolean);
+    return terms.some((term) => mentionPattern(term).test(text));
+  });
+}
+
+// Whether a mentioned disease can be selected for this individual. The
+// workspace's disease list (workspace.js) knows; elsewhere assume it can.
+function mentionedDiseaseSelectable(slug) {
+  if (typeof workspaceState === "undefined" || typeof isDiseaseSelectable !== "function") {
+    return Boolean(diseaseRegistry[slug]);
+  }
+  return isDiseaseSelectable(workspaceState.diseases.find((item) => item.slug === slug));
+}
+
+function listNames(names) {
+  try {
+    return new Intl.ListFormat(currentLanguage === "ko" ? "ko" : "en", { type: "conjunction" }).format(names);
+  } catch (_) {
+    return names.join(", ");
+  }
+}
+
+function hideMentionHint() {
+  pendingMention = null;
+  const hint = $("mention-hint");
+  if (!hint) return;
+  hint.hidden = true;
+  hint.innerHTML = "";
+}
+
+function renderMentionHint() {
+  const hint = $("mention-hint");
+  if (!hint) return;
+  if (!pendingMention || pendingMention.disease !== getActiveDiseaseSlug()) {
+    hideMentionHint();
+    return;
+  }
+  const active = pendingMention.disease;
+  const mentioned = diseasesMentioned(pendingMention.question);
+  const others = mentioned.filter((slug) => slug !== active);
+  const selectable = others.filter(mentionedDiseaseSelectable);
+  const unavailable = others.filter((slug) => !mentionedDiseaseSelectable(slug));
+  const names = listNames(others.map(diseaseLabel));
+  const message = mentioned.includes(active)
+    ? t("mentionCombined")(names, diseaseLabel(active))
+    : t("mentionOther")(names, diseaseLabel(active));
+  // A question about one other disease most likely meant that disease.
+  const order = mentioned.includes(active) || selectable.length !== 1 ? [active, ...selectable] : [...selectable, active];
+  const buttons = order.map((slug, index) => `
+    <button type="button" class="mention-hint__ask${index === 0 ? " is-primary" : ""}" data-mention-disease="${escapeHtml(slug)}"${conversationBusy ? " disabled" : ""}>${escapeHtml(t("askWithDisease")(diseaseLabel(slug)))}</button>`).join("");
+  hint.innerHTML = `
+    <span class="material-symbols-outlined mention-hint__icon" aria-hidden="true">info</span>
+    <div class="mention-hint__body">
+      <p>${escapeHtml(message)}</p>
+      ${unavailable.length ? `<p class="mention-hint__muted">${escapeHtml(t("mentionUnavailable")(listNames(unavailable.map(diseaseLabel))))}</p>` : ""}
+      <div class="mention-hint__actions">${buttons}</div>
+    </div>
+    <button type="button" class="mention-hint__close" aria-label="${escapeHtml(t("dismissHint"))}" title="${escapeHtml(t("dismissHint"))}">
+      <span class="material-symbols-outlined" aria-hidden="true">close</span>
+    </button>`;
+  hint.hidden = false;
+}
+
+// True when the question should wait for the hint instead of being sent.
+// Sending the same question again (Enter or the send button) asks it with
+// the selected disease.
+function holdForMentionHint(question, disease) {
+  if (pendingMention && pendingMention.question === question && pendingMention.disease === disease) return false;
+  if (!diseasesMentioned(question).some((slug) => slug !== disease)) return false;
+  pendingMention = { question, disease };
+  renderMentionHint();
+  return true;
+}
+
+async function askFromMentionHint(slug) {
+  const question = pendingMention?.question;
+  if (!question || conversationBusy) return;
+  if (slug !== getActiveDiseaseSlug() && !(await selectDiseaseFromThread(slug))) return;
+  $("user-input").value = question;
+  await sendFollowup({ confirmed: true });
 }
 
 // ----------------------------
@@ -1106,7 +1239,7 @@ async function restoreConversation(pid = currentIndividualId) {
 
 function setConversationBusy(isBusy) {
   conversationBusy = isBusy;
-  document.querySelectorAll(".chat-divider__summarise").forEach((button) => {
+  document.querySelectorAll(".chat-divider__summarise, .mention-hint__ask").forEach((button) => {
     button.disabled = isBusy;
   });
   syncNewConversationButton();
@@ -1120,6 +1253,7 @@ async function switchDisease(slug) {
   if (conversationBusy) return;
   const plotsWereShown = Boolean(currentDensityData || currentManhattanData);
   setStatus($("chat-status"), "");
+  hideMentionHint();
   resetEvidenceForDiseaseChange();
   currentDiseaseSlug = slug;
   commitIndividualSelection(pid);
@@ -2603,11 +2737,14 @@ async function generateSummary() {
 // ----------------------------
 // Follow-up chat
 // ----------------------------
-async function sendFollowup() {
+async function sendFollowup({ confirmed = false } = {}) {
   const pid = currentIndividualId || getSelectedIndividualId();
   const q = ($("user-input").value || "").trim();
   const disease = getActiveDiseaseSlug();
   if (!q) return;
+  if (conversationBusy) return;
+  if (!confirmed && holdForMentionHint(q, disease)) return;
+  hideMentionHint();
 
   removeTrailingDividers();
   if (hasConversationHistory() && lastThreadDisease() !== disease) {
@@ -2805,7 +2942,18 @@ window.addEventListener("DOMContentLoaded", async () => {
   wireReferenceClicks();
   $("header-generate-btn")?.addEventListener("click", generateSummary);
   $("new-conversation-btn")?.addEventListener("click", startNewConversation);
-  $("send-btn").addEventListener("click", sendFollowup);
+  $("send-btn").addEventListener("click", () => sendFollowup());
+  $("user-input").addEventListener("input", () => {
+    if (pendingMention && ($("user-input").value || "").trim() !== pendingMention.question) hideMentionHint();
+  });
+  $("mention-hint")?.addEventListener("click", (event) => {
+    const ask = event.target.closest?.(".mention-hint__ask[data-mention-disease]");
+    if (ask) {
+      void askFromMentionHint(ask.dataset.mentionDisease);
+      return;
+    }
+    if (event.target.closest?.(".mention-hint__close")) hideMentionHint();
+  });
   $("export-menu-btn")?.addEventListener("click", (e) => {
     e.stopPropagation();
     toggleExportMenu();

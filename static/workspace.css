@@ -108,6 +108,28 @@ body.workspace-page .ws-chip {
   font-size: 12.5px;
 }
 
+body.workspace-page button.ws-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 5px;
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+  cursor: pointer;
+}
+
+body.workspace-page button.ws-chip:hover,
+body.workspace-page button.ws-chip[aria-expanded="true"] {
+  filter: brightness(0.96);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+body.workspace-page .ws-chip__caret {
+  font-size: 16px;
+  line-height: 1;
+}
+
 body.workspace-page .ws-chip--high {
   border-color: #f3c5bf;
   background: #fff6f5;
@@ -558,6 +580,95 @@ body.workspace-page .workspace-chat .input-area {
    margin so the chat column keeps its height. */
 body.workspace-page .workspace-chat .input-area:has(+ .ws-privacy-note:not([hidden])) {
   margin-bottom: 4px;
+}
+
+/* Hint above the input when a question names another disease. */
+body.workspace-page .mention-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-color);
+  border-radius: 10px;
+  background: var(--bg-light);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+body.workspace-page .mention-hint[hidden] {
+  display: none;
+}
+
+body.workspace-page .mention-hint__icon {
+  flex: none;
+  font-size: 18px;
+  color: var(--accent-color);
+}
+
+body.workspace-page .mention-hint__body {
+  flex: 1;
+  min-width: 0;
+}
+
+body.workspace-page .mention-hint__body p {
+  margin: 0 0 6px;
+}
+
+body.workspace-page .mention-hint__muted {
+  color: var(--muted);
+}
+
+body.workspace-page .mention-hint__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.workspace-page .mention-hint__ask {
+  padding: 4px 10px;
+  border: 1px solid var(--accent-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent-color);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.workspace-page .mention-hint__ask.is-primary {
+  background: var(--accent-color);
+  color: #ffffff;
+}
+
+body.workspace-page .mention-hint__ask:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+body.workspace-page .mention-hint__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+body.workspace-page .mention-hint__close:hover {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+}
+
+body.workspace-page .mention-hint__close .material-symbols-outlined {
+  font-size: 16px;
 }
 
 body.workspace-page .ws-privacy-note {
@@ -1159,6 +1270,84 @@ body.workspace-page .ws-strip__disclaimer-btn .material-symbols-outlined {
 
 body.workspace-page.dark-theme .ws-strip__disclaimer-btn {
   color: #e0a84a;
+}
+
+/* ---------- what stands out (opened from the strip's chips) ---------- */
+body.workspace-page .ws-standout {
+  width: 340px;
+  max-height: min(420px, calc(100vh - 120px));
+  overflow-y: auto;
+}
+
+body.workspace-page .ws-standout__list {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+body.workspace-page .ws-standout__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+body.workspace-page button.ws-standout__item {
+  cursor: pointer;
+}
+
+body.workspace-page button.ws-standout__item:hover:not(:disabled) {
+  background: var(--bg-light);
+}
+
+body.workspace-page button.ws-standout__item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+body.workspace-page .ws-standout__item.is-unavailable {
+  color: var(--muted);
+}
+
+body.workspace-page .ws-standout__name {
+  min-width: 0;
+}
+
+body.workspace-page .ws-standout__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+body.workspace-page .ws-standout__pct {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+body.workspace-page .ws-standout__note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Brief highlight when a trait is opened from the list. */
+body.workspace-page .ws-trait.is-flash,
+body.workspace-page .ws-trait-group__toggle.is-flash {
+  background: var(--accent-soft);
+  border-radius: 6px;
+  transition: background 0.3s;
 }
 
 /* ---------- top and bottom genes (replaces the inline Manhattan plot) ---------- */

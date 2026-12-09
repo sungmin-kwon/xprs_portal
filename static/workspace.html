@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v=0.16.11" />
   <link rel="stylesheet" href="/static/dashboard.css?v=96" />
   <link rel="stylesheet" href="/static/rare_variant_detail.css?v=2" />
-  <link rel="stylesheet" href="/static/workspace.css?v=29" />
+  <link rel="stylesheet" href="/static/workspace.css?v=30" />
 </head>
 
 <body class="workspace-page">
@@ -162,6 +162,9 @@
 
         <div id="chat"></div>
 
+        <!-- Shown before sending when a question names another disease. -->
+        <div id="mention-hint" class="mention-hint" role="status" hidden></div>
+
         <div class="input-area">
           <textarea id="user-input" rows="1" placeholder="Ask a question about XPRS genomics..."></textarea>
           <div class="input-actions">
@@ -261,6 +264,9 @@
     </div>
   </div>
 
+  <!-- What stands out: opened from the individual bar's chips. -->
+  <div id="workspace-standout" class="ws-disclaimer ws-standout" role="dialog" aria-labelledby="workspace-standout-title" hidden></div>
+
   <!-- Clinical disclaimer, opened from the individual bar. -->
   <div id="workspace-disclaimer" class="ws-disclaimer" role="dialog" aria-labelledby="workspace-disclaimer-title" hidden>
     <h3 id="workspace-disclaimer-title" data-i18n="disclaimerTitle">Clinical Disclaimer</h3>
@@ -275,8 +281,8 @@
   <script src="/static/vendor/katex/katex.min.js?v=0.16.11"></script>
   <script src="/static/vendor/katex/contrib/auto-render.min.js?v=0.16.11"></script>
   <script src="/static/rare_variant_detail.js?v=3"></script>
-  <script src="/static/dashboard.js?v=126"></script>
-  <script src="/static/workspace.js?v=16"></script>
+  <script src="/static/dashboard.js?v=128"></script>
+  <script src="/static/workspace.js?v=17"></script>
 
 </body>
 </html>
