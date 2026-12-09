@@ -27,6 +27,7 @@ class PdfDownloadRecoveryTests(unittest.TestCase):
         session = {
             "cohort": "1000_genomes",
             "generation_model": "openai/gpt-6.1-sol",
+            "diseases": {"breast_cancer": {"report_payload": {"title": "XPRS"}}},
         }
         payload = ReportPdfRequest(
             session_id="session-id",

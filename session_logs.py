@@ -66,13 +66,116 @@ def session_log_path(individual_id: str, session_id: str) -> Path:
     return LOG_DIR / f"session_{individual_id}_{session_id}.json"
 
 
+# One conversation per (cohort, individual). Each disease that has been
+# summarised in it keeps its own block: the summary text, the model context
+# used to answer follow-ups, the gene state and the PDF report payload. Every
+# message is tagged with the disease it was asked or answered under, and the
+# conversation-wide reference list tags each paper with the diseases it was
+# cited for.
+DISEASE_BLOCK_FIELDS = (
+    "disease_display_name",
+    "gene_count",
+    "gene_count_used",
+    "generation_model",
+    "language",
+    "simple_summary",
+    "detailed_summary",
+    "rag_context_compact",
+    "model_safe_context",
+    "report_payload",
+    "summary_references",
+    "conversation_state",
+    "source_path",
+    "threshold_used",
+    "timings",
+)
+
+
+def empty_conversation_state() -> dict[str, Any]:
+    return {
+        "active_genes": [],
+        "active_phenotypes": [],
+        "active_intent": None,
+        "last_user_query": None,
+        "last_resolved_question": None,
+    }
+
+
+def _normalize_conversation(payload: dict) -> dict:
+    """Give sessions written before the per-individual conversation a disease block.
+
+    Older sessions held one disease's summary at the top level. They become a
+    conversation with one block, so a stored conversation still opens.
+    """
+    diseases = payload.get("diseases")
+    if not isinstance(diseases, dict):
+        diseases = {}
+        payload["diseases"] = diseases
+    legacy_disease = payload.get("disease")
+    if legacy_disease and legacy_disease not in diseases and (
+        payload.get("simple_summary") or payload.get("report_payload") or payload.get("messages")
+    ):
+        block = {field: payload.get(field) for field in DISEASE_BLOCK_FIELDS if field in payload}
+        block["summary_references"] = list(payload.get("references") or [])
+        block.setdefault("conversation_state", empty_conversation_state())
+        diseases[legacy_disease] = block
+    for message in payload.get("messages") or []:
+        if isinstance(message, dict) and legacy_disease:
+            message.setdefault("disease", legacy_disease)
+    for ref in payload.get("references") or []:
+        if isinstance(ref, dict) and legacy_disease and not ref.get("diseases"):
+            ref["diseases"] = [legacy_disease]
+    return payload
+
+
 def _normalize_legacy_payload(payload: dict) -> dict:
     if "individual_id" not in payload and "patient_id" in payload:
         payload["individual_id"] = payload.pop("patient_id")
     report = payload.get("report_payload")
     if isinstance(report, dict) and "individual_id" not in report and "patient_id" in report:
         report["individual_id"] = report.pop("patient_id")
-    return payload
+    return _normalize_conversation(payload)
+
+
+def disease_block(session: dict, disease: str) -> dict[str, Any]:
+    """The stored block for one disease, or an empty dict if it has no summary yet."""
+    block = (session.get("diseases") or {}).get(disease)
+    return block if isinstance(block, dict) else {}
+
+
+def disease_view(session: dict, disease: str) -> dict[str, Any]:
+    """A single-disease copy of the session, shaped like the pre-2026-12 format.
+
+    The PDF report reads one disease's summary, references and report payload.
+    """
+    view = deepcopy(session)
+    view.pop("diseases", None)
+    block = disease_block(session, disease)
+    for field in DISEASE_BLOCK_FIELDS:
+        if field in block:
+            view[field] = deepcopy(block[field])
+    view["disease"] = disease
+    view["references"] = deepcopy(block.get("summary_references") or [])
+    view["messages"] = [
+        deepcopy(message) for message in session.get("messages") or []
+        if isinstance(message, dict) and message.get("disease") == disease
+    ]
+    return view
+
+
+def tag_reference_diseases(references: list[dict[str, Any]], numbers: set[int], disease: str) -> None:
+    """Record that the references with these numbers were cited for `disease`."""
+    for ref in references:
+        try:
+            n = int(ref.get("n"))
+        except (TypeError, ValueError):
+            continue
+        if n not in numbers:
+            continue
+        tagged = [value for value in ref.get("diseases") or [] if isinstance(value, str)]
+        if disease not in tagged:
+            tagged.append(disease)
+        ref["diseases"] = tagged
 
 
 def load_session_log(individual_id: str, session_id: str) -> dict:
@@ -114,13 +217,8 @@ def load_session_log(individual_id: str, session_id: str) -> dict:
         "updated_at": now_iso,
         "sig_threshold": None,
         "gene_count": 2,
-        "conversation_state": {
-            "active_genes": [],
-            "active_phenotypes": [],
-            "active_intent": None,
-            "last_user_query": None,
-            "last_resolved_question": None,
-        },
+        "conversation_state": empty_conversation_state(),
+        "diseases": {},
         "simple_summary": "",
         "detailed_summary": "",
         "rag_context_compact": "",
@@ -184,38 +282,32 @@ def load_session_log_by_id(session_id: str, individual_id: str | None = None) ->
 
 
 def build_chat_markdown(session: dict[str, Any]) -> str:
-    selection_line = (
-        f"- Genes Included: {session.get('gene_count_used') or session.get('gene_count')}"
-        if session.get("gene_count_used") or session.get("gene_count")
-        else f"- Legacy Threshold Used: {session.get('threshold_used') if session.get('threshold_used') is not None else session.get('sig_threshold')}"
-    )
+    diseases = session.get("diseases") or {}
+
+    def disease_name(slug: str | None) -> str:
+        block = diseases.get(slug) if slug else None
+        return (block or {}).get("disease_display_name") or (slug or "").replace("_", " ").title()
+
+    summarised = [disease_name(slug) for slug in diseases]
     lines = [
         "# XPRS Session Chat Export",
         "",
         f"- Session ID: {session.get('session_id') or ''}",
         f"- Individual ID: {session.get('individual_id') or ''}",
         f"- Language: {session.get('language') or 'en'}",
-        selection_line,
+        f"- Diseases summarised: {', '.join(summarised) if summarised else 'none'}",
         f"- Created At: {session.get('created_at') or ''}",
         f"- Updated At: {session.get('updated_at') or ''}",
         "",
     ]
 
-    messages = session.get("messages") or []
-    if not messages and session.get("simple_summary"):
-        messages = [{
-            "role": "assistant",
-            "type": "summary",
-            "timestamp": session.get("created_at"),
-            "content": session.get("simple_summary"),
-        }]
-
-    for msg in messages:
+    for msg in session.get("messages") or []:
         role = (msg.get("role") or "assistant").capitalize()
         msg_type = msg.get("type") or "message"
+        label = f"{msg_type} · {disease_name(msg.get('disease'))}" if msg.get("disease") else msg_type
         timestamp = msg.get("timestamp") or ""
         lines.extend([
-            f"## {role} ({msg_type})",
+            f"## {role} ({label})",
             "",
             f"_Timestamp: {timestamp}_",
             "",
@@ -232,7 +324,13 @@ def build_chat_markdown(session: dict[str, Any]) -> str:
             title = ref.get("title") or "Untitled"
             gene = ref.get("gene") or ""
             url = ref.get("url") or ""
-            lines.append(f"- [{ref.get('n', '')}] {title}" + (f" ({gene})" if gene else "") + (f" - {url}" if url else ""))
+            cited_for = ", ".join(disease_name(slug) for slug in ref.get("diseases") or [])
+            lines.append(
+                f"- [{ref.get('n', '')}] {title}"
+                + (f" ({gene})" if gene else "")
+                + (f" — cited for {cited_for}" if cited_for else "")
+                + (f" - {url}" if url else "")
+            )
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"

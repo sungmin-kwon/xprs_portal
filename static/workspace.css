@@ -676,7 +676,7 @@ body.workspace-page .workspace-chat .msg-bubble h4 {
 }
 
 body.workspace-page .workspace-chat .msg-bubble > :first-child,
-body.workspace-page .workspace-chat .msg-bubble > .msg-individual-id + * {
+body.workspace-page .workspace-chat .msg-bubble > .msg-disease-row + * {
   margin-top: 0;
 }
 
@@ -684,8 +684,130 @@ body.workspace-page .workspace-chat .msg-bubble > :last-child {
   margin-bottom: 0;
 }
 
-body.workspace-page .workspace-chat .msg-individual-id {
+/* Each answer names the disease whose context it used; clicking the chip
+   selects that disease, as the disease list does. */
+body.workspace-page .workspace-chat .msg-disease-row {
   margin-bottom: 6px;
+}
+
+body.workspace-page .msg-disease-chip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid #c9dbee;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #24527a;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+body.workspace-page .msg-disease-chip:hover,
+body.workspace-page .msg-disease-chip:focus-visible {
+  background: #e3edf7;
+}
+
+body.workspace-page.dark-theme .msg-disease-chip {
+  border-color: #2c4a66;
+  background: transparent;
+  color: #b9d4ee;
+}
+
+body.workspace-page.dark-theme .msg-disease-chip:hover,
+body.workspace-page.dark-theme .msg-disease-chip:focus-visible {
+  background: #1d3247;
+}
+
+/* Where the selected disease changes in the thread. */
+body.workspace-page .chat-divider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.workspace-page .chat-divider::before,
+body.workspace-page .chat-divider::after {
+  content: "";
+  flex: 1 1 24px;
+  height: 1px;
+  background: var(--border);
+}
+
+body.workspace-page .chat-divider__label {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+body.workspace-page .chat-divider__summarise {
+  flex: none;
+  order: 3;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-color);
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.workspace-page .chat-divider__summarise:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+body.workspace-page .chat-divider:has(.chat-divider__summarise)::after {
+  order: 2;
+}
+
+/* Restart the individual's conversation. */
+body.workspace-page .new-conversation-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+body.workspace-page .new-conversation-btn[hidden] {
+  display: none;
+}
+
+body.workspace-page .new-conversation-btn:hover:not(:disabled) {
+  color: var(--panel-text);
+}
+
+body.workspace-page .new-conversation-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+body.workspace-page .new-conversation-btn .material-symbols-outlined {
+  font-size: 18px;
 }
 
 body.workspace-page .workspace-chat .msg-model-label {
@@ -693,6 +815,28 @@ body.workspace-page .workspace-chat .msg-model-label {
 }
 
 /* ---------- references and abstract viewer, denser for the narrow column ---------- */
+/* References grouped by the disease they were cited for. */
+body.workspace-page .ref-group + .ref-group {
+  margin-top: 8px;
+}
+
+body.workspace-page .ref-group__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.workspace-page .ref-group__count {
+  font-variant-numeric: tabular-nums;
+}
+
 body.workspace-page .workspace-refs .panel-header {
   padding: 10px 12px 6px;
   display: flex;

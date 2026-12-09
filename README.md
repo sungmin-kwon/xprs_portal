@@ -50,10 +50,16 @@ when papers for the selected genes are available.
   PRS (42 traits in the current K-PREDICT release, coloured neutrally, since a
   high trait score is not a risk in itself). For the selected disease it shows
   the cohort PRS density, the top and bottom gene contributions, the
-  rare-variant findings (K-PREDICT), a plain-language summary with
-  literature-backed follow-up chat (one conversation per disease), the
-  references, and a downloadable PDF report. Common- and rare-variant evidence
-  are never combined into one score.
+  rare-variant findings (K-PREDICT) and a downloadable PDF report for that
+  disease. Common- and rare-variant evidence are never combined into one score.
+- The **chatbot** keeps one conversation per individual. Switching disease
+  changes the evidence column and the conversation continues; a divider marks
+  the switch and offers that disease's summary if it has none yet. Each
+  summary and answer uses one disease's context, the one selected when it was
+  asked, and is tagged with it (the tag selects that disease). References are
+  numbered across the conversation and grouped by the disease they were cited
+  for, with papers cited for two or more diseases in their own group.
+  Questions that combine several diseases are not supported yet.
 - The individual picker's **Filter** (K-PREDICT) narrows the list by one
   disease's PRS percentile band, rare-variant status and panel gene, and opens
   a match on that disease. A finding drawer gives the underlying ClinVar,

@@ -11,7 +11,9 @@ import config
 from disease_registry import enabled_disease_config, get_disease_config
 from runtime_agents import get_expl_agent
 from schemas import ChatRequest, ChatResponse, TaskStartResponse
-from session_logs import load_session_log, maybe_save_session_log
+import re
+
+from session_logs import disease_block, load_session_log, maybe_save_session_log, tag_reference_diseases
 from task_manager import create_task_once, fail_task, finish_task, push_task_event
 from cohort_registry import get_cohort_config
 from kpredict_access import require_kpredict_access
@@ -46,13 +48,18 @@ def _validate_generation_model(model: str | None) -> None:
 
 
 def _latest_assistant_response(session: dict) -> str:
+    """The last answer shown in the conversation, whatever its disease.
+
+    Only the translation path uses it ("translate that into Korean"), and it
+    refers to the answer the reader just saw.
+    """
     for message in reversed(session.get("messages") or []):
         if not isinstance(message, dict) or message.get("role") != "assistant":
             continue
         content = str(message.get("content") or "").strip()
         if content:
             return content
-    return str(session.get("simple_summary") or "").strip()
+    return ""
 
 
 def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -> ChatResponse:
@@ -67,11 +74,13 @@ def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -
     answer_id = str(uuid.uuid4())
     session_id = req.session_id or str(uuid.uuid4())
     session = load_session_log(req.individual_id, session_id)
-    session["disease"] = disease_config.slug
-    session["disease_display_name"] = disease_config.display_name
     session["cohort"] = cohort.slug
+    # The conversation spans diseases, but every answer is built from one
+    # disease's context: the selected one, as before the conversation was
+    # shared. A disease without a summary yet has an empty block.
+    block = disease_block(session, disease_config.slug)
     try:
-        gene_count = int(session.get("gene_count") or session.get("gene_count_used") or 5)
+        gene_count = int(block.get("gene_count") or block.get("gene_count_used") or 5)
     except (TypeError, ValueError):
         gene_count = 5
     gene_count = max(1, min(gene_count, expl_agent.MAX_SUMMARY_GENES))
@@ -80,10 +89,16 @@ def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -
     # ordinary follow-up prompt never receives prior assistant messages. A
     # dedicated translation path may use the latest answer only after masking
     # private values and restoring them locally after the model response.
+    # Public-cohort history is limited to this disease's messages, as it was
+    # when each disease had its own conversation.
+    disease_messages = [
+        msg for msg in session.get("messages", [])
+        if isinstance(msg, dict) and msg.get("disease") == disease_config.slug
+    ]
     recent_history = [] if cohort.slug == "kpredict" else [
         str(msg.get("content") or "")
-        for msg in session.get("messages", [])[-4:]
-        if isinstance(msg, dict) and (msg.get("content") or "")
+        for msg in disease_messages[-4:]
+        if msg.get("content")
     ]
     followup_result = expl_agent.answer_followup(
         req.individual_id,
@@ -91,16 +106,22 @@ def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -
         gene_count=gene_count,
         existing_references=existing_references,
         summary_context={
-            "Detailed Explanation": session.get("detailed_summary", ""),
-            "Generated Explanation": session.get("detailed_summary", ""),
-            "References": existing_references,
-            "RAG Context Compact": session.get("rag_context_compact", ""),
-            "Model Safe Context": session.get("model_safe_context", ""),
-            "Report Payload": session.get("report_payload", {}),
-            "Gene Count Used": session.get("gene_count_used") or gene_count,
+            "Detailed Explanation": block.get("detailed_summary", ""),
+            "Generated Explanation": block.get("detailed_summary", ""),
+            # In the summary's own numbering, which its model context uses;
+            # cited papers are mapped to conversation numbers afterwards.
+            "References": block.get("summary_references") or [],
+            "RAG Context Compact": block.get("rag_context_compact", ""),
+            "Model Safe Context": block.get("model_safe_context", ""),
+            "Report Payload": block.get("report_payload", {}),
+            "Gene Count Used": block.get("gene_count_used") or gene_count,
         },
         conversation_history=recent_history,
-        conversation_state=session.get("conversation_state", {}),
+        conversation_state=(
+            block.get("conversation_state")
+            or (session.get("followup_states") or {}).get(disease_config.slug)
+            or {}
+        ),
         prior_assistant_response=_latest_assistant_response(session),
         language=req.language or session.get("language", "en"),
         progress_callback=progress_callback,
@@ -113,6 +134,7 @@ def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -
         session["messages"].append({
             "role": "user",
             "type": "followup",
+            "disease": disease_config.slug,
             "timestamp": datetime.now().isoformat(),
             "content": req.query,
         })
@@ -120,11 +142,22 @@ def run_chat_request(req: ChatRequest, progress_callback=None, data_root=None) -
         session["messages"].append({
             "role": "assistant",
             "type": "followup_answer",
+            "disease": disease_config.slug,
+            "model": req.model or config.DEFAULT_GENERATION_MODEL,
             "timestamp": datetime.now().isoformat(),
             "answer_id": answer_id,
             "content": answer_text,
         })
-    session["conversation_state"] = followup_result.get("Conversation State", session.get("conversation_state", {}))
+    next_state = followup_result.get("Conversation State")
+    if next_state is not None:
+        if block:
+            block["conversation_state"] = next_state
+        else:
+            # No summary for this disease yet: keep the gene state apart from
+            # the summary blocks, which also decide whether a PDF exists.
+            session.setdefault("followup_states", {})[disease_config.slug] = next_state
+    cited = {int(n) for n in re.findall(r"\[(\d+)\]", answer_text)}
+    tag_reference_diseases(references, cited, disease_config.slug)
     session["references"] = references
     session["language"] = req.language or session.get("language", "en")
 
