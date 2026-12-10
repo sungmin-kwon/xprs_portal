@@ -1753,14 +1753,35 @@ body.workspace-page .ws-filter-toggle.is-active {
   color: var(--primary-color);
 }
 
-/* The panel widens while the filter fields are open; the list gets shorter. */
+/* While the filter fields are open they sit to the left of the list, so the
+   list keeps its height. The panel is right-aligned under the header button
+   (placePicker), so it grows leftwards. */
 body.workspace-page .ws-picker__panel.is-filtering {
-  width: 360px;
+  width: 616px;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-areas:
+    "filter title"
+    "filter summary"
+    "filter picker"
+    "filter foot";
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: 14px;
+  align-items: start;
 }
 
-body.workspace-page .ws-picker__panel.is-filtering #individual-id {
-  height: 150px;
-  max-height: 150px;
+body.workspace-page .ws-picker__panel.is-filtering > .ws-picker__title { grid-area: title; }
+body.workspace-page .ws-picker__panel.is-filtering > .ws-filter-summary { grid-area: summary; }
+body.workspace-page .ws-picker__panel.is-filtering > .landing-picker { grid-area: picker; }
+body.workspace-page .ws-picker__panel.is-filtering > .ws-picker__foot { grid-area: foot; }
+
+body.workspace-page .ws-picker__panel.is-filtering > .ws-filter {
+  grid-area: filter;
+  align-self: stretch;
+  align-content: start;
+  padding: 0 14px 0 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--border);
 }
 
 body.workspace-page .ws-filter {
