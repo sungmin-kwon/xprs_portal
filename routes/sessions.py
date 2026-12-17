@@ -54,6 +54,8 @@ def session_conversation(
             "role": message.get("role"),
             "type": message.get("type"),
             "disease": message.get("disease"),
+            # Questions that combine diseases list all of them.
+            "diseases": message.get("diseases") or None,
             "model": message.get("model") or default_model,
             "content": message.get("content", ""),
         }

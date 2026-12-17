@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
+from config import LITERATURE_LIVE_SEARCH
 from reference_utils import (
     GENE_IDENTITY_POLICY_VERSION,
     GENE_SEARCH_STRATEGY_VERSION,
@@ -271,6 +272,8 @@ class SemanticScholarAgent:
         offset: int = 0,
         api_key_min_interval_seconds: float | None = None,
     ) -> tuple[Optional[List[Dict[str, Any]]], str, int | None, str | None]:
+        if not LITERATURE_LIVE_SEARCH:
+            return None, "failed", None, "live literature search is off"
         url = "https://api.semanticscholar.org/graph/v1/paper/search"
         headers = {"x-api-key": self.api_key} if (use_api_key and self.api_key) else {}
         params = {

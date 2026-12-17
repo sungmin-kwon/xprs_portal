@@ -504,10 +504,19 @@ class RAGAgent:
         query: str,
         candidates: List[Tuple[str, Dict[str, Any]]],
         top_k: int | None = None,
+        enabled: bool | None = None,
     ) -> List[Tuple[str, Dict[str, Any]]]:
+        """Re-score candidates with the cross-encoder.
+
+        ``enabled`` switches reranking for this call only (None = server
+        default). The agent is shared between requests, so a per-request choice
+        must not change ``self._reranker_enabled``. A request can turn it on even
+        when the server default is off, but only if a reranker model is set.
+        """
         if not candidates:
             return []
-        if not self._reranker_enabled:
+        use_reranker = self._reranker_enabled if enabled is None else (enabled and bool(self._reranker_model_name))
+        if not use_reranker:
             return candidates[:top_k] if top_k is not None else candidates
 
         try:

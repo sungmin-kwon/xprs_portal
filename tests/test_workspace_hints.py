@@ -65,3 +65,18 @@ class StandoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryMarkerTests(unittest.TestCase):
+    script = (STATIC / "dashboard.js").read_text(encoding="utf-8")
+    workspace = (STATIC / "workspace.js").read_text(encoding="utf-8")
+
+    def test_disease_list_marks_summaries_in_both_languages(self):
+        for key in ("summarised", "percentileHint"):
+            with self.subTest(key=key):
+                self.assertEqual(self.workspace.count(f"    {key}:"), 2)
+        self.assertIn('"xprs:summaries-changed", renderDiseaseList', self.workspace)
+
+    def test_summary_rows_are_tagged_when_generated_and_restored(self):
+        self.assertIn('kind: "summary",', self.script)
+        self.assertIn('kind: message.type === "summary" ? "summary" : undefined,', self.script)

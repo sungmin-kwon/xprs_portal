@@ -430,30 +430,6 @@ body.workspace-page .ws-chat-title-row h2 {
   flex: none;
 }
 
-/* Disease the current conversation belongs to, shown next to the title. */
-body.workspace-page .ws-chat-disease {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: #e3edf7;
-  color: #24527a;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-body.workspace-page .ws-chat-disease[hidden] {
-  display: none;
-}
-
-body.workspace-page.dark-theme .ws-chat-disease {
-  background: #1d3247;
-  color: #b9d4ee;
-}
-
 body.workspace-page .workspace-chat #chat {
   flex: 1;
   min-height: 0;
@@ -544,6 +520,34 @@ body.workspace-page .workspace-refs .panel-header {
 body.workspace-page .workspace-chat .chatbot-heading {
   align-items: flex-start;
   gap: 12px;
+  /* Full header width, so the reranker switch sits at the panel's top right. */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body.workspace-page .workspace-chat .chatbot-heading-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Status messages ("Showing the earlier conversation…") get their own line
+   under the title row, so they never squeeze the title or its buttons. Empty,
+   the line takes no space. */
+body.workspace-page .workspace-chat .panel-header {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+body.workspace-page .workspace-chat #chat-status {
+  flex: 1 0 100%;
+  order: 2;
+  margin: 0;
+  padding-left: 52px; /* under the title, past the badge */
+  font-size: 12px;
+}
+
+body.workspace-page .workspace-chat #chat-status:empty {
+  display: none;
 }
 
 body.workspace-page .workspace-chat .chatbot-badge {
@@ -570,10 +574,17 @@ body.workspace-page .workspace-refs {
    here the column has no padding, so the thread carries it. */
 body.workspace-page .workspace-chat #chat {
   padding: 14px 16px 16px;
+  /* Divider between the thread and the hint/input below it. */
+  border-bottom: 1px solid var(--border);
 }
 
+/* A gap above the input so the thread and the input box read as separate. */
 body.workspace-page .workspace-chat .input-area {
-  margin: 0 16px 14px;
+  margin: 10px 16px 14px;
+}
+
+body.workspace-page .workspace-chat .mention-hint:not([hidden]) ~ .input-area {
+  margin-top: 0;
 }
 
 /* One muted line under the input; the input gives up part of its bottom
@@ -587,7 +598,7 @@ body.workspace-page .mention-hint {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 16px 8px;
+  margin: 10px 16px 8px;
   padding: 8px 8px 8px 10px;
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent-color);
@@ -635,6 +646,9 @@ body.workspace-page .mention-hint__ask {
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.35;
+  /* Long labels ("Summarise …, then ask together") wrap; keep them left-aligned. */
+  text-align: left;
   cursor: pointer;
 }
 
@@ -798,6 +812,9 @@ body.workspace-page .workspace-chat .msg-bubble > :last-child {
 /* Each answer names the disease whose context it used; clicking the chip
    selects that disease, as the disease list does. */
 body.workspace-page .workspace-chat .msg-disease-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   margin-bottom: 6px;
 }
 
@@ -833,6 +850,63 @@ body.workspace-page.dark-theme .msg-disease-chip {
 body.workspace-page.dark-theme .msg-disease-chip:hover,
 body.workspace-page.dark-theme .msg-disease-chip:focus-visible {
   background: #1d3247;
+}
+
+/* Frozen disease strip between the chat header and the thread. Rounded
+   rectangles, not pills, so they read as buttons. */
+body.workspace-page .chat-disease-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 0 14px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+body.workspace-page .chat-disease-strip[hidden] {
+  display: none;
+}
+
+body.workspace-page .chat-disease-strip__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body.workspace-page .chat-disease-strip__chip .material-symbols-outlined {
+  font-size: 14px;
+  color: #2e7d4f;
+}
+
+body.workspace-page .chat-disease-strip__chip.is-done {
+  color: var(--panel-text);
+}
+
+body.workspace-page .chat-disease-strip__chip.is-active {
+  border-color: transparent;
+  background: #e3edf7;
+  color: #24527a;
+}
+
+body.workspace-page.dark-theme .chat-disease-strip__chip.is-active {
+  background: #1d3247;
+  color: #b9d4ee;
+}
+
+body.workspace-page .chat-disease-strip__chip:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* Where the selected disease changes in the thread. */
@@ -888,7 +962,163 @@ body.workspace-page .chat-divider:has(.chat-divider__summarise)::after {
   order: 2;
 }
 
+/* Literature reranker switch, top right of the chat panel: colour when on,
+   grey when off. A rounded rectangle, matching the icon buttons beside it, so
+   it reads as a button rather than another status pill. */
+body.workspace-page .reranker-toggle {
+  flex: none;
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #9dbbd9;
+  border-radius: 4px;
+  background: #e3edf7;
+  color: #24527a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+body.workspace-page .reranker-toggle.is-off {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+body.workspace-page.dark-theme .reranker-toggle {
+  border-color: #3a5f82;
+  background: #1d3247;
+  color: #b9d4ee;
+}
+
+body.workspace-page.dark-theme .reranker-toggle.is-off {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Page settings: a gear at the end of the page header opens a small panel
+   with the answer model (rarely changed, so kept out of the chat panel). */
+body.workspace-page .page-settings-wrap {
+  position: relative;
+  flex: none;
+}
+
+body.workspace-page .page-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Download menu: an icon button like settings; greyed until a summary exists. */
+body.workspace-page .export-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+body.workspace-page .page-settings-btn .material-symbols-outlined {
+  font-size: 20px;
+}
+
+body.workspace-page .page-settings {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-bg);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12);
+}
+
+body.workspace-page .page-settings[hidden] {
+  display: none;
+}
+
+body.workspace-page .page-settings__title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--panel-text);
+}
+
+body.workspace-page .page-settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+body.workspace-page .page-settings__heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+body.workspace-page .page-settings__segmented {
+  display: flex;
+  gap: 4px;
+}
+
+body.workspace-page .page-settings__option {
+  flex: 1 1 0;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.workspace-page .page-settings__option[aria-pressed="true"] {
+  border-color: transparent;
+  background: #e3edf7;
+  color: #24527a;
+}
+
+body.workspace-page.dark-theme .page-settings__option[aria-pressed="true"] {
+  background: #1d3247;
+  color: #b9d4ee;
+}
+
+body.workspace-page .page-settings__label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+body.workspace-page .page-settings .generation-model-select {
+  width: 100%;
+  max-width: none;
+}
+
+/* Tick after the name of a disease summarised in this conversation. */
+body.workspace-page .ws-disease__done {
+  margin-left: 4px;
+  font-size: 15px;
+  vertical-align: -3px;
+  color: #2e7d4f;
+}
+
 /* Restart the individual's conversation. */
+body.workspace-page .ws-chat-title-row .new-conversation-btn {
+  width: 28px;
+  height: 28px;
+}
+
 body.workspace-page .new-conversation-btn {
   display: inline-flex;
   align-items: center;

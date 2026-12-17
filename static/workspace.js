@@ -29,6 +29,8 @@ const WORKSPACE_TEXT = {
     carrier: "Carrier",
     percentileOf: (value) => `${value}`,
     percentileAria: (name, value) => `${name}: PRS percentile ${value}`,
+    percentileHint: "Percentile within the cohort for this disease's own PRS model; not comparable as risk across diseases.",
+    summarised: "Summarised",
     modelsApply: (applicable, total) => `${applicable} of ${total} disease models apply`,
     traitCount: (count) => `${count} continuous traits`,
     chipTop10: (count) => `${count} ${count === 1 ? "disease" : "diseases"} in the top 10%`,
@@ -36,7 +38,6 @@ const WORKSPACE_TEXT = {
     chipCarrier: (count) => `Carrier finding in ${count} disease ${count === 1 ? "panel" : "panels"}`,
     chipTraits: (count, total) => `${count} of ${total} traits in top/bottom 5%`,
     flagged: (count) => `${count} in top/bottom 5%`,
-    chatContextTitle: "Questions are answered with this disease's context",
     standoutTop: "Diseases in the top 10% of the cohort",
     standoutAlert: "Rare-variant alerts in disease panels",
     standoutCarrier: "Carrier findings in disease panels",
@@ -98,6 +99,8 @@ const WORKSPACE_TEXT = {
     carrier: "보인자",
     percentileOf: (value) => `${value}`,
     percentileAria: (name, value) => `${name}: PRS 백분위 ${value}`,
+    percentileHint: "이 질환의 PRS 모델 기준 코호트 내 백분위입니다. 질환 간 위험도로 비교할 수 없습니다.",
+    summarised: "요약 작성됨",
     modelsApply: (applicable, total) => `질환 모델 ${total}개 중 ${applicable}개 적용`,
     traitCount: (count) => `연속형 형질 ${count}개`,
     chipTop10: (count) => `상위 10% 질환 ${count}개`,
@@ -105,7 +108,6 @@ const WORKSPACE_TEXT = {
     chipCarrier: (count) => `보인자 소견: 질환 패널 ${count}개`,
     chipTraits: (count, total) => `형질 ${total}개 중 ${count}개가 상·하위 5%`,
     flagged: (count) => `상·하위 5% ${count}개`,
-    chatContextTitle: "질문은 이 질환의 정보로 답변됩니다",
     standoutTop: "코호트 상위 10% 질환",
     standoutAlert: "질환 패널의 희귀 변이 주의 소견",
     standoutCarrier: "질환 패널의 보인자 소견",
@@ -275,14 +277,18 @@ function renderDiseaseList() {
     const shown = formatWorkspacePercentile(fraction);
     const color = workspacePercentileColor(fraction);
     const isActive = item.slug === active;
+    const summarised = typeof summarisedDiseases !== "undefined" && summarisedDiseases.has(item.slug);
+    const doneMark = summarised
+      ? `<span class="material-symbols-outlined ws-disease__done" title="${escapeHtml(wt("summarised"))}" aria-label="${escapeHtml(wt("summarised"))}">check</span>`
+      : "";
     return `
       <button type="button" role="listitem" class="ws-disease${isActive ? " is-active" : ""}"
               data-disease="${escapeHtml(item.slug)}" aria-current="${isActive ? "true" : "false"}"
               aria-label="${escapeHtml(wt("percentileAria", workspaceDiseaseName(item), shown))}"
               ${conversationBusy ? "disabled" : ""}>
         <div class="ws-disease__line">
-          <span class="ws-disease__name">${name}</span>
-          <span class="ws-disease__pct" style="color:${color}">${escapeHtml(shown)}</span>
+          <span class="ws-disease__name">${name}${doneMark}</span>
+          <span class="ws-disease__pct" style="color:${color}" title="${escapeHtml(wt("percentileHint"))}">${escapeHtml(shown)}</span>
         </div>
         <div class="ws-disease__line">
           <span class="ws-track" aria-hidden="true"><span class="ws-track__mark" style="left:${(fraction * 100).toFixed(1)}%; background:${color}"></span></span>
@@ -532,12 +538,6 @@ function renderEvidenceHeading() {
   // The percentile is shown in the disease list and under the density plot,
   // so the heading carries only the rare-variant panel badges.
   if (badges) badges.innerHTML = item ? rareBadgesHtml(item) : "";
-  const context = $("workspace-chat-context");
-  if (context) {
-    context.hidden = !currentIndividualId;
-    context.textContent = currentIndividualId ? name : "";
-    context.title = wt("chatContextTitle");
-  }
   const suffix = $("workspace-title-suffix");
   if (suffix) suffix.textContent = wt("titleSuffix");
 }
@@ -744,6 +744,9 @@ function refreshEvidence(pid) {
 function renderWorkspace() {
   renderStrip();
   renderDiseaseList();
+  // The conversation's intro and summary offer depend on the individual's
+  // diseases (dashboard.js).
+  if (typeof syncThreadDisease === "function") syncThreadDisease();
   renderTraits();
   renderEvidenceHeading();
   renderDensity();
@@ -814,6 +817,7 @@ function onWorkspaceContextChanged() {
 }
 
 document.addEventListener("xprs:context-changed", onWorkspaceContextChanged);
+document.addEventListener("xprs:summaries-changed", renderDiseaseList);
 document.addEventListener("xprs:busy-changed", () => {
   renderDiseaseList();
   renderStandout();

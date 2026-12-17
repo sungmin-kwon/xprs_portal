@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css?v=0.16.11" />
   <link rel="stylesheet" href="/static/dashboard.css?v=96" />
   <link rel="stylesheet" href="/static/rare_variant_detail.css?v=2" />
-  <link rel="stylesheet" href="/static/workspace.css?v=31" />
+  <link rel="stylesheet" href="/static/workspace.css?v=48" />
 </head>
 
 <body class="workspace-page">
@@ -48,9 +48,10 @@
             <span class="material-symbols-outlined individual-selector-caret" aria-hidden="true">expand_more</span>
           </button>
           <div class="export-menu-wrap">
-            <button id="export-menu-btn" class="secondary-btn export-menu-btn" type="button" disabled aria-expanded="false" aria-haspopup="menu">
+            <button id="export-menu-btn" class="theme-icon-button page-settings-btn export-icon-btn" type="button" disabled
+                    aria-expanded="false" aria-haspopup="menu" aria-controls="export-menu"
+                    data-i18n-title="exportLabel" data-i18n-aria="exportLabel" title="Download" aria-label="Download">
               <span class="material-symbols-outlined" aria-hidden="true">download</span>
-              <span data-i18n="exportLabel">Download</span>
             </button>
             <div id="export-menu" class="export-menu" hidden>
               <button id="download-pdf-btn" class="export-menu__item" type="button" data-i18n="downloadPdfReport">Download Full PDF Report</button>
@@ -58,13 +59,34 @@
               <button id="download-chat-json-btn" class="export-menu__item" type="button" data-i18n="downloadChatJson">Download Chat (.json)</button>
             </div>
           </div>
-          <button id="language-toggle-top" class="language-toggle-button" type="button" aria-label="Switch to Korean" title="Switch to Korean">
-            <span class="material-symbols-outlined" aria-hidden="true">language</span>
-            <span class="language-toggle-label" aria-hidden="true">EN</span>
-          </button>
           <button id="theme-toggle-top" class="theme-icon-button" type="button" aria-label="Toggle theme" title="Toggle theme">
             <span class="theme-icon" aria-hidden="true">☾</span>
           </button>
+          <!-- Page settings, one section per topic (later e.g. user management).
+               The answer model is rarely changed, so it lives here. -->
+          <div class="page-settings-wrap">
+            <button id="page-settings-btn" class="theme-icon-button page-settings-btn" type="button"
+                    aria-haspopup="dialog" aria-expanded="false" aria-controls="page-settings"
+                    data-i18n-title="settingsTitle" data-i18n-aria="settingsTitle" title="Settings">
+              <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+            </button>
+            <div id="page-settings" class="page-settings" role="dialog" aria-labelledby="page-settings-title" hidden>
+              <div id="page-settings-title" class="page-settings__title" data-i18n="settingsTitle">Settings</div>
+              <section class="page-settings__section" aria-labelledby="settings-language-heading">
+                <h3 id="settings-language-heading" class="page-settings__heading" data-i18n="settingsLanguage">Language</h3>
+                <!-- Language names are written in their own language. -->
+                <div class="page-settings__segmented" role="group" aria-labelledby="settings-language-heading">
+                  <button type="button" class="page-settings__option" data-language="en" aria-pressed="true" lang="en">English</button>
+                  <button type="button" class="page-settings__option" data-language="ko" aria-pressed="false" lang="ko">한국어</button>
+                </div>
+              </section>
+              <section class="page-settings__section" aria-labelledby="settings-chatbot-heading">
+                <h3 id="settings-chatbot-heading" class="page-settings__heading" data-i18n="settingsChatbot">Chatbot</h3>
+                <label class="page-settings__label" for="generation-model-select" data-i18n="generationModelLabel">Answer model</label>
+                <select id="generation-model-select" class="generation-model-select"></select>
+              </section>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -141,15 +163,13 @@
               <span class="material-symbols-outlined">smart_toy</span>
             </div>
             <div class="chatbot-heading-copy">
+              <!-- One row: the selected disease is already shown in the disease
+                   list and the evidence column, so it is not repeated here. -->
               <div class="ws-chat-title-row">
                 <h2 data-i18n="chatbotTitle">Interactive Chatbot</h2>
-                <span id="workspace-chat-context" class="ws-chat-disease" hidden></span>
-              </div>
-              <div class="generation-model-control">
-                <button id="header-generate-btn" class="primary-header-btn panel-generate-btn"
-                        type="button" data-i18n="generateSummary">Generate Summary</button>
-                <select id="generation-model-select" class="generation-model-select"
-                        aria-label="Answer model" data-i18n-aria="generationModelLabel"></select>
+                <!-- Literature reranker for the next summary or answer (sent per request). -->
+                <button id="reranker-toggle" class="reranker-toggle" type="button" aria-pressed="true"
+                        data-i18n="rerankerLabel">Reranker</button>
                 <button id="new-conversation-btn" class="ws-icon-btn new-conversation-btn" type="button" hidden
                         aria-label="Start a new conversation" title="Start a new conversation">
                   <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
@@ -159,6 +179,10 @@
           </div>
           <div class="status" id="chat-status"></div>
         </div>
+
+        <!-- Frozen above the thread: one button per disease the individual has a
+             model for, ticked once summarised (filled by dashboard.js). -->
+        <div id="chat-disease-strip" class="chat-disease-strip" role="group" hidden></div>
 
         <div id="chat"></div>
 
@@ -281,8 +305,8 @@
   <script src="/static/vendor/katex/katex.min.js?v=0.16.11"></script>
   <script src="/static/vendor/katex/contrib/auto-render.min.js?v=0.16.11"></script>
   <script src="/static/rare_variant_detail.js?v=3"></script>
-  <script src="/static/dashboard.js?v=128"></script>
-  <script src="/static/workspace.js?v=17"></script>
+  <script src="/static/dashboard.js?v=142"></script>
+  <script src="/static/workspace.js?v=21"></script>
 
 </body>
 </html>

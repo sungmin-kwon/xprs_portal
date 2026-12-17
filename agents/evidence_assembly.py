@@ -1051,8 +1051,9 @@ class EvidenceAssemblyAgent:
         broad_other: bool,
         broad_cancers_only: bool,
         top_k: int,
+        rerank: bool | None = None,
     ) -> tuple[list[str], list[dict[str, Any]], str]:
-        reranked = self.rag.rerank(query, candidates)
+        reranked = self.rag.rerank(query, candidates, enabled=rerank)
         ranked_hits: list[tuple[float, str, dict[str, Any]]] = []
         for text, meta in reranked:
             built = build_reference_hit(text, meta, gene=gene)
@@ -1117,6 +1118,7 @@ class EvidenceAssemblyAgent:
         broad_cancers_only: bool,
         top_k: int,
         progress_callback: Optional[Callable[[str], None]],
+        rerank: bool | None = None,
     ) -> tuple[list[str], list[dict[str, Any]], str]:
         started_at = time.perf_counter()
         self._ensure_indexed_for_gene(gene, progress_callback=progress_callback)
@@ -1144,6 +1146,7 @@ class EvidenceAssemblyAgent:
             broad_other=broad_other,
             broad_cancers_only=broad_cancers_only,
             top_k=top_k,
+            rerank=rerank,
         )
         emit_timing(
             progress_callback,
@@ -1161,6 +1164,7 @@ class EvidenceAssemblyAgent:
         gene: str,
         top_k: int = 10,
         progress_callback: Optional[Callable[[str], None]] = None,
+        rerank: bool | None = None,
     ) -> tuple[list[str], list[dict[str, Any]], str]:
         if is_unannotated_region(gene):
             # No gene symbol to search for; see text_utils.is_unannotated_region.
@@ -1181,6 +1185,7 @@ class EvidenceAssemblyAgent:
                 broad_cancers_only=False,
                 top_k=top_k,
                 progress_callback=progress_callback,
+                rerank=rerank,
             )
 
     def retrieve_gene_context_for_question(
@@ -1191,6 +1196,7 @@ class EvidenceAssemblyAgent:
         requested_phenotypes: list[str] | None = None,
         disease_intent: str | None = None,
         progress_callback: Optional[Callable[[str], None]] = None,
+        rerank: bool | None = None,
     ) -> tuple[list[str], list[dict[str, Any]], str]:
         if is_unannotated_region(gene):
             return [], [], UNANNOTATED_REGION_MODE
@@ -1215,4 +1221,5 @@ class EvidenceAssemblyAgent:
                 broad_cancers_only=broad_cancers_only,
                 top_k=top_k,
                 progress_callback=progress_callback,
+                rerank=rerank,
             )

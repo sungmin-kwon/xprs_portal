@@ -63,10 +63,25 @@ when papers for the selected genes are available.
   asked, and is tagged with it (the tag selects that disease). References are
   numbered across the conversation and grouped by the disease they were cited
   for, with papers cited for two or more diseases in their own group.
-  Questions that combine several diseases are not supported yet. A question
-  that names another disease shows a hint before it is sent, with the choice
-  to ask it with that disease selected or with the current one (matched by
-  disease name in English and Korean, in the browser).
+  A question that names another disease shows a hint before it is sent
+  (matched in the browser against disease names and synonyms in English and
+  Korean, such as "heart" for the two heart diseases). It offers asking with
+  that disease selected, with the current one, or about the diseases
+  together. A question about several diseases needs a summary for each (the
+  hint offers to write the missing ones first). Its answer opens with a
+  portal-written list of each disease's main report genes and any genes
+  shared between them, then discusses shared biology from cited literature;
+  it never compares or combines risk across diseases, since each PRS comes
+  from its own model. Up to three diseases; questions about "all my
+  diseases" are not supported yet.
+- Summaries start from the conversation: the divider for the selected
+  disease offers its summary. For an individual with two or more disease
+  models, a strip of disease buttons is frozen above the conversation (a
+  tick marks a disease already summarised, and its button jumps to that
+  summary). A **Reranker** button in the chat header switches the literature
+  reranker on or off for the next summary or answer only, without changing
+  the server default. The **settings** menu (gear, page header) holds the
+  language and the answer-generation model.
 - The individual picker's **Filter** (K-PREDICT) narrows the list by one
   disease's PRS percentile band, rare-variant status and panel gene, and opens
   a match on that disease. A finding drawer gives the underlying ClinVar,
@@ -316,6 +331,8 @@ The complete key-free template is in `.env.example`. The principal settings are:
 - `SERVER_LOG_FILE_LEVEL` for the redacted server log file
 - `LITERATURE_MINIMUM_INTERACTIVE_ELIGIBLE_DOCUMENTS`
 - `RERANKER_ENABLED`, `RERANKER_MODEL`, `RERANKER_CANDIDATE_K`
+- `LITERATURE_LIVE_SEARCH` (default on): off means summaries use only literature
+  already cached or indexed, with no Europe PMC or Semantic Scholar requests
 - `RERANKER_BATCH_SIZE`, `RERANKER_MAX_LENGTH`
 - `SESSION_LOGGING_ENABLED`
 - `EPHEMERAL_SESSION_LIMIT`

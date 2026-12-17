@@ -43,12 +43,12 @@ class EmptyEvidenceAgent:
         self.batch_entries += 1
         yield
 
-    def retrieve_gene_context(self, _gene, top_k=10, progress_callback=None):
+    def retrieve_gene_context(self, _gene, top_k=10, progress_callback=None, rerank=None):
         return [], [], "RAG_DENSE_PRIMARY_DISEASE"
 
 
 class VerboseEvidenceAgent(EmptyEvidenceAgent):
-    def retrieve_gene_context(self, gene, top_k=10, progress_callback=None):
+    def retrieve_gene_context(self, gene, top_k=10, progress_callback=None, rerank=None):
         if progress_callback:
             progress_callback(f'Gathering literature context for "{gene}"')
             progress_callback(f'Sending query to Europe PMC: "{gene}" (public API)')

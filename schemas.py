@@ -11,6 +11,11 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     language: str | None = "en"
     model: str | None = None  # OpenRouter generation model id; None -> default
+    # Literature reranker for this request: True/False, or None = server default.
+    rerank: bool | None = None
+    # Other diseases the question combines with `disease` (each needs a summary
+    # in this conversation). Empty = the ordinary single-disease answer.
+    also_diseases: list[str] = Field(default_factory=list)
 
 
 class ReferenceItem(BaseModel):
@@ -42,6 +47,8 @@ class SummaryRequest(BaseModel):
     gene_count: int = Field(default=5, ge=1, le=5)
     language: str | None = "en"
     model: str | None = None  # OpenRouter generation model id; None -> default
+    # Literature reranker for this request: True/False, or None = server default.
+    rerank: bool | None = None
     # The individual's conversation to add this disease's summary to.
     session_id: str | None = None
 
