@@ -87,6 +87,7 @@ def run_summary_request(req: SummaryRequest, progress_callback=None, data_root=N
         gene_count=req.gene_count,
         language=req.language or "en",
         progress_callback=progress_callback,
+        rerank=req.rerank,
     )
 
     session_id, session = _conversation_for(req, cohort.slug)
@@ -128,6 +129,7 @@ def run_summary_request(req: SummaryRequest, progress_callback=None, data_root=N
         "source_path": result.get("Source Path"),
         "threshold_used": None,
         "timings": result.get("Timings", {}),
+        "reranker": config.RERANKER_ENABLED if req.rerank is None else req.rerank,
     }
     session["messages"].append({
         "role": "assistant",

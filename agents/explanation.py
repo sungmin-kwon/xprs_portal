@@ -1328,7 +1328,10 @@ class ExplanationAgent:
         gene_count: int = 5,
         language: str = "en",
         progress_callback: Optional[Callable[[str], None]] = None,
+        rerank: bool | None = None,
     ) -> dict[str, Any]:
+        """Build a disease summary. ``rerank`` turns the literature reranker on
+        or off for this request only (None = server default)."""
         build_started_at = time.perf_counter()
         timings: dict[str, float] = {}
 
@@ -1381,6 +1384,7 @@ class ExplanationAgent:
                 gene_symbol,
                 top_k=5,
                 progress_callback=lambda message: capture_retrieval_progress(message, gene_symbol),
+                rerank=rerank,
             )
             return gene_symbol, c, r, s
 
@@ -1779,6 +1783,7 @@ class ExplanationAgent:
         prior_assistant_response: str = "",
         language: str = "en",
         progress_callback: Optional[Callable[[str], None]] = None,
+        rerank: bool | None = None,
     ) -> dict[str, Any]:
         language = normalize_output_language(language)
         emit_progress(progress_callback, "Analyzing follow-up question")
@@ -2207,6 +2212,7 @@ class ExplanationAgent:
                     requested_phenotypes=analysis.get("phenotypes") or [],
                     disease_intent=analysis.get("disease_intent"),
                     progress_callback=progress_callback,
+                    rerank=rerank,
                 )
                 debug_rows: list[dict[str, Any]] = []
                 for chunk, ref in zip(chunks, refs):

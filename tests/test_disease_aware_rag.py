@@ -33,7 +33,7 @@ class FakeReranker:
 
 
 class FakePolicyRAG:
-    def rerank(self, _query, candidates):
+    def rerank(self, _query, candidates, enabled=None):
         out = []
         for text, meta in candidates:
             enriched = dict(meta)
@@ -597,6 +597,37 @@ class RerankerTests(unittest.TestCase):
         )
         self.assertEqual([meta["paperId"] for _, meta in ranked], ["b", "a"])
         self.assertAlmostEqual(ranked[0][1]["reranker_score"], 0.9, places=5)
+
+    def _rag(self, enabled_by_default, model_name="fake-cross-encoder"):
+        rag = RAGAgent.__new__(RAGAgent)
+        rag._reranker_enabled = enabled_by_default
+        rag._reranker_model_name = model_name
+        rag._reranker = FakeReranker()
+        rag._reranker_error = None
+        rag._reranker_lock = threading.Lock()
+        rag._reranker_batch_size = 8
+        rag._load_reranker = lambda: rag._reranker
+        return rag
+
+    def test_request_can_switch_reranker_off_without_changing_default(self):
+        rag = self._rag(True)
+        candidates = [("first", {"paperId": "a"}), ("second", {"paperId": "b"})]
+        ranked = rag.rerank("query", candidates, enabled=False)
+        self.assertEqual([meta["paperId"] for _, meta in ranked], ["a", "b"])
+        self.assertNotIn("reranker_score", ranked[0][1])
+        self.assertTrue(rag._reranker_enabled)
+
+    def test_request_can_switch_reranker_on_when_default_is_off(self):
+        rag = self._rag(False)
+        candidates = [("first", {"paperId": "a"}), ("second", {"paperId": "b"})]
+        ranked = rag.rerank("query", candidates, enabled=True)
+        self.assertEqual([meta["paperId"] for _, meta in ranked], ["b", "a"])
+
+    def test_request_cannot_switch_on_an_unconfigured_reranker(self):
+        rag = self._rag(False, model_name=None)
+        candidates = [("first", {"paperId": "a"}), ("second", {"paperId": "b"})]
+        ranked = rag.rerank("query", candidates, enabled=True)
+        self.assertEqual([meta["paperId"] for _, meta in ranked], ["a", "b"])
 
 
 class IngestionHygieneTests(unittest.TestCase):

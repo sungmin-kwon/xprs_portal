@@ -2,6 +2,7 @@
 
 let activeModelName = "AI"; // Default fallback
 let selectedGenerationModel = null; // user-chosen generation model id (from /api/models)
+let rerankerEnabled = null; // literature reranker switch; null until /api/models says the server default
 let availableModels = null; // /api/models payload
 let activeSessionId = null;
 let activeSummaryIndividualId = null;
@@ -62,6 +63,15 @@ const UI_TEXT = {
     disclaimerBody: "This tool provides information based on statistical associations and scientific literature, and is <strong>not</strong> a diagnostic tool. Genetic risk scores are probabilistic and do not guarantee specific health outcomes. Please consult a certified genetic counselor or medical professional for clinical advice.",
     chatbotTitle: "Genetic Chatbot",
     generationModelLabel: "Answer model",
+    settingsTitle: "Settings",
+    settingsChatbot: "Chatbot",
+    settingsLanguage: "Language",
+    diseaseStripLabel: "This individual's diseases",
+    diseaseStripGoToSummary: (disease) => `Go to the ${disease} summary`,
+    diseaseStripSelect: (disease) => `Select ${disease}`,
+    rerankerLabel: "Reranker",
+    rerankerTitleOn: "Reranker on: each gene's papers are re-scored with MedCPT. Click to turn off (about 12 s faster per summary).",
+    rerankerTitleOff: "Reranker off: papers keep their search order. Click to turn on. Applies to the next summary or answer.",
     followupPlaceholder: "Ask a question about XPRS genomics...",
     askAboutDisease: (disease) => `Ask about ${disease}…`,
     summariseDisease: (disease) => `Summarise ${disease}`,
@@ -72,7 +82,9 @@ const UI_TEXT = {
     newConversationConfirm: "Start a new conversation for this individual? The current one will no longer be shown.",
     pdfNeedsSummary: (disease) => `Summarise ${disease} to download its PDF report.`,
     mentionOther: (mentioned, active) => `Your question mentions ${mentioned}. Answers use ${active}'s context only.`,
-    mentionCombined: (mentioned, active) => `Your question mentions ${mentioned}. Questions that combine diseases are not supported yet; answers use ${active}'s context only.`,
+    mentionCombined: (names) => `You can ask about ${names} together, or about one of them.`,
+    askTogether: (names) => `Ask about ${names} together`,
+    summariseThenAsk: (missing) => `Summarise ${missing}, then ask together`,
     mentionUnavailable: (names) => `Not available for this individual: ${names}.`,
     askWithDisease: (disease) => `Ask about ${disease}`,
     dismissHint: "Dismiss",
@@ -93,8 +105,6 @@ const UI_TEXT = {
     generateSummaryAlert: "Select an individual to continue.",
     conversationRestored: "Showing the earlier conversation with this individual.",
     conversationExpired: "The earlier conversation with this individual is no longer available. Generate a new summary.",
-    generateSummary: "Generate Summary",
-    summaryLoading: "Generating Summary...",
     visualizationUnavailable: "Visualizations are unavailable. Try again.",
     loadingIndividuals: "Loading individuals...",
     loadedIndividuals: (count, shown = count) => shown < count
@@ -136,6 +146,15 @@ const UI_TEXT = {
     disclaimerBody: "이 도구는 통계적 연관성과 과학 문헌을 바탕으로 정보를 제공하며, <strong>진단 도구가 아닙니다</strong>. 유전 위험 점수는 확률적 지표이며 특정 건강 결과를 보장하지 않습니다. 임상적 판단은 전문 의료진 또는 유전상담사와 상의해 주세요.",
     chatbotTitle: "유전 정보 챗봇",
     generationModelLabel: "답변 생성 모델",
+    settingsTitle: "설정",
+    settingsChatbot: "챗봇",
+    settingsLanguage: "언어",
+    diseaseStripLabel: "이 개인의 질환",
+    diseaseStripGoToSummary: (disease) => `${disease} 요약으로 이동`,
+    diseaseStripSelect: (disease) => `${disease} 선택`,
+    rerankerLabel: "재순위화",
+    rerankerTitleOn: "재순위화 켜짐: 유전자별 논문 순위를 MedCPT로 다시 매깁니다. 클릭하면 꺼집니다 (요약당 약 12초 단축).",
+    rerankerTitleOff: "재순위화 꺼짐: 검색 순서를 그대로 사용합니다. 클릭하면 켜집니다. 다음 요약이나 답변부터 적용됩니다.",
     followupPlaceholder: "XPRS 유전체에 대해 질문하세요...",
     askAboutDisease: (disease) => `${disease}에 대해 질문하세요…`,
     summariseDisease: (disease) => `${disease} 요약 생성`,
@@ -146,7 +165,9 @@ const UI_TEXT = {
     newConversationConfirm: "이 개인의 새 대화를 시작할까요? 현재 대화는 더 이상 표시되지 않습니다.",
     pdfNeedsSummary: (disease) => `PDF 보고서를 받으려면 ${disease} 요약을 먼저 생성하세요.`,
     mentionOther: (mentioned, active) => `질문에 ${mentioned}이(가) 언급되어 있습니다. 답변은 ${active} 정보만 사용합니다.`,
-    mentionCombined: (mentioned, active) => `질문에 ${mentioned}이(가) 언급되어 있습니다. 여러 질환을 함께 다루는 질문은 아직 지원되지 않으며, 답변은 ${active} 정보만 사용합니다.`,
+    mentionCombined: (names) => `${names}에 대해 함께 질문하거나 한 질환에 대해 질문할 수 있습니다.`,
+    askTogether: (names) => `${names} 함께 질문`,
+    summariseThenAsk: (missing) => `${missing} 요약 후 함께 질문`,
     mentionUnavailable: (names) => `이 개인에게는 사용할 수 없음: ${names}.`,
     askWithDisease: (disease) => `${disease}에 대해 질문`,
     dismissHint: "닫기",
@@ -167,8 +188,6 @@ const UI_TEXT = {
     generateSummaryAlert: "계속하려면 개인을 선택해 주세요.",
     conversationRestored: "이 개인의 이전 대화를 표시합니다.",
     conversationExpired: "이 개인의 이전 대화를 더 이상 불러올 수 없습니다. 요약을 새로 생성해 주세요.",
-    generateSummary: "XPRS 요약 생성",
-    summaryLoading: "요약 생성 중...",
     visualizationUnavailable: "시각화를 불러올 수 없습니다. 다시 시도해 주세요.",
     loadingIndividuals: "개인 목록 불러오는 중...",
     loadedIndividuals: (count, shown = count) => shown < count
@@ -342,6 +361,7 @@ function updateUIText() {
   });
 
   syncLanguageToggle();
+  syncRerankerToggle();
   syncThemeButtons();
   syncIndividualSelectorButton();
   syncPlotOverlayUI();
@@ -585,6 +605,10 @@ function openRareDetail(key) {
 }
 
 function syncLanguageToggle() {
+  // Workspace: the language choice in the settings menu.
+  document.querySelectorAll(".page-settings__option[data-language]").forEach((option) => {
+    option.setAttribute("aria-pressed", option.dataset.language === currentLanguage ? "true" : "false");
+  });
   const btn = $("language-toggle-top");
   if (!btn) return;
   const label = btn.querySelector(".language-toggle-label");
@@ -855,18 +879,33 @@ function resetDashboardForIndividualChange() {
 // Answers use the selected disease's context only. When a question names
 // another disease, say so before sending and offer to ask with that disease
 // selected instead. Matching is by name only; nothing is sent to the server.
+// Organ words ("prostate", "thyroid") count as the disease: in this portal each
+// organ has one disease. Words left out on purpose: "infarction" (also stroke),
+// "자궁" (also cervical cancer, 자궁경부암), "대장" (also 대장균, E. coli),
+// "위" (too short to match safely).
 const DISEASE_MENTION_TERMS = {
-  breast_cancer: ["breast cancer", "유방암"],
-  type2_diabetes: ["type 2 diabetes", "type II diabetes", "diabetes", "T2D", "T2DM", "당뇨"],
-  gastric_cancer: ["gastric cancer", "stomach cancer", "위암"],
-  colorectal_cancer: ["colorectal cancer", "colon cancer", "rectal cancer", "bowel cancer", "CRC", "대장암", "결장암", "직장암"],
-  uterine_cancer: ["uterine cancer", "endometrial cancer", "자궁암", "자궁내막암"],
-  thyroid_cancer: ["thyroid cancer", "갑상선암"],
-  prostate_cancer: ["prostate cancer", "전립선암"],
-  pancreatic_cancer: ["pancreatic cancer", "pancreas cancer", "췌장암"],
-  coronary_artery_disease: ["coronary artery disease", "coronary heart disease", "CAD", "관상동맥"],
-  myocardial_infarction: ["myocardial infarction", "heart attack", "MI", "심근경색"],
+  breast_cancer: ["breast cancer", "breast carcinoma", "breast tumor", "breast tumour", "유방암"],
+  type2_diabetes: ["type 2 diabetes", "type-2 diabetes", "type II diabetes", "diabetes", "diabetic", "adult-onset diabetes", "T2D", "T2DM", "당뇨"],
+  gastric_cancer: ["gastric cancer", "stomach cancer", "gastric", "stomach", "위암"],
+  colorectal_cancer: ["colorectal cancer", "colon cancer", "rectal cancer", "bowel cancer", "colorectal", "colon", "rectum", "bowel", "CRC", "대장암", "결장암", "직장암"],
+  uterine_cancer: ["uterine cancer", "endometrial cancer", "uterine", "uterus", "endometrial", "endometrium", "womb", "자궁암", "자궁내막암"],
+  thyroid_cancer: ["thyroid cancer", "thyroid", "갑상선"],
+  prostate_cancer: ["prostate cancer", "prostate", "전립선"],
+  pancreatic_cancer: ["pancreatic cancer", "pancreas cancer", "pancreatic", "pancreas", "췌장"],
+  coronary_artery_disease: ["coronary artery disease", "coronary heart disease", "ischemic heart disease", "ischaemic heart disease", "coronary", "angina", "CAD", "CHD", "IHD", "관상동맥", "협심증"],
+  myocardial_infarction: ["myocardial infarction", "myocardial infarct", "heart attack", "MI", "AMI", "STEMI", "NSTEMI", "심근경색", "심장마비"],
 };
+
+// Words that name more than one disease. Used only where no specific term
+// matched them ("heart" in "heart attack" is myocardial infarction). If the
+// selected disease is one of the group it is taken as meant ("my heart
+// results" with coronary artery disease selected); otherwise all of them.
+const DISEASE_MENTION_GROUPS = [
+  {
+    terms: ["heart", "cardiac", "cardiovascular", "CVD", "심장", "심혈관"],
+    diseases: ["coronary_artery_disease", "myocardial_infarction"],
+  },
+];
 
 let pendingMention = null; // { question, disease } while the hint is shown
 
@@ -878,19 +917,37 @@ function escapeRegExp(text) {
 // English terms case-insensitively as whole words, Korean terms anywhere
 // (Korean attaches particles directly to the noun).
 function mentionPattern(term) {
-  if (/[^\x00-\x7F]/.test(term)) return new RegExp(escapeRegExp(term));
+  if (/[^\x00-\x7F]/.test(term)) return new RegExp(escapeRegExp(term), "g");
   const body = escapeRegExp(term).replace(/ /g, "\\s+");
+  // Words also match their plural ("breast cancers", "heart attacks").
   return term === term.toUpperCase()
-    ? new RegExp(`\\b${body}\\b`)
-    : new RegExp(`\\b${body}\\b`, "i");
+    ? new RegExp(`\\b${body}\\b`, "g")
+    : new RegExp(`\\b${body}s?\\b`, "gi");
 }
 
-function diseasesMentioned(text) {
+// Diseases a question names. `active` (the selected disease) resolves group
+// words such as "heart"; see DISEASE_MENTION_GROUPS.
+function diseasesMentioned(text, active = getActiveDiseaseSlug()) {
   const slugs = new Set([...Object.keys(DISEASE_MENTION_TERMS), ...Object.keys(diseaseRegistry)]);
-  return [...slugs].filter((slug) => {
+  let rest = String(text || "");
+  const found = [...slugs].filter((slug) => {
     const terms = [...(DISEASE_MENTION_TERMS[slug] || []), diseaseRegistry[slug]?.display_name].filter(Boolean);
-    return terms.some((term) => mentionPattern(term).test(text));
+    let hit = false;
+    for (const term of terms) {
+      const pattern = mentionPattern(term);
+      if (pattern.test(text)) {
+        hit = true;
+        rest = rest.replace(mentionPattern(term), " ");
+      }
+    }
+    return hit;
   });
+  for (const group of DISEASE_MENTION_GROUPS) {
+    if (!group.terms.some((term) => mentionPattern(term).test(rest))) continue;
+    const meant = group.diseases.includes(active) ? [active] : group.diseases;
+    meant.forEach((slug) => { if (!found.includes(slug)) found.push(slug); });
+  }
+  return found;
 }
 
 // Whether a mentioned disease can be selected for this individual. The
@@ -926,18 +983,37 @@ function renderMentionHint() {
     return;
   }
   const active = pendingMention.disease;
-  const mentioned = diseasesMentioned(pendingMention.question);
+  const mentioned = diseasesMentioned(pendingMention.question, active);
   const others = mentioned.filter((slug) => slug !== active);
   const selectable = others.filter(mentionedDiseaseSelectable);
   const unavailable = others.filter((slug) => !mentionedDiseaseSelectable(slug));
   const names = listNames(others.map(diseaseLabel));
-  const message = mentioned.includes(active)
-    ? t("mentionCombined")(names, diseaseLabel(active))
+  // A question naming two or more of the individual's diseases can be asked
+  // about them together (phase 2, 16 Dec): the selected disease first, and
+  // each one needs a summary, which the button offers to write first.
+  const combined = mentionedCombination(pendingMention.question, active);
+  const message = combined.length >= 2
+    ? t("mentionCombined")(listNames(combined.map(diseaseLabel)))
     : t("mentionOther")(names, diseaseLabel(active));
+  // Main button: together when the question relates the diseases or names
+  // the selected one too; otherwise the single-disease choice below.
+  const togetherFirst = combined.length >= 2
+    && (mentioned.includes(active) || others.length >= 2 || COMPARISON_WORDING.test(pendingMention.question));
   // A question about one other disease most likely meant that disease.
   const order = mentioned.includes(active) || selectable.length !== 1 ? [active, ...selectable] : [...selectable, active];
-  const buttons = order.map((slug, index) => `
-    <button type="button" class="mention-hint__ask${index === 0 ? " is-primary" : ""}" data-mention-disease="${escapeHtml(slug)}"${conversationBusy ? " disabled" : ""}>${escapeHtml(t("askWithDisease")(diseaseLabel(slug)))}</button>`).join("");
+  const busy = conversationBusy ? " disabled" : "";
+  let togetherButton = "";
+  if (combined.length >= 2) {
+    const missing = combined.filter((slug) => !summarisedDiseases.has(slug));
+    const label = missing.length
+      ? t("summariseThenAsk")(listNames(missing.map(diseaseLabel)))
+      : t("askTogether")(listNames(combined.map(diseaseLabel)));
+    togetherButton = `
+    <button type="button" class="mention-hint__ask mention-hint__together${togetherFirst ? " is-primary" : ""}" data-mention-together="${escapeHtml(combined.join(","))}"${busy}>${escapeHtml(label)}</button>`;
+  }
+  const singleButtons = order.map((slug, index) => `
+    <button type="button" class="mention-hint__ask${index === 0 && !togetherFirst ? " is-primary" : ""}" data-mention-disease="${escapeHtml(slug)}"${busy}>${escapeHtml(t("askWithDisease")(diseaseLabel(slug)))}</button>`).join("");
+  const buttons = togetherFirst ? togetherButton + singleButtons : singleButtons + togetherButton;
   hint.innerHTML = `
     <span class="material-symbols-outlined mention-hint__icon" aria-hidden="true">info</span>
     <div class="mention-hint__body">
@@ -956,10 +1032,43 @@ function renderMentionHint() {
 // the selected disease.
 function holdForMentionHint(question, disease) {
   if (pendingMention && pendingMention.question === question && pendingMention.disease === disease) return false;
-  if (!diseasesMentioned(question).some((slug) => slug !== disease)) return false;
+  if (!diseasesMentioned(question, disease).some((slug) => slug !== disease)) return false;
   pendingMention = { question, disease };
   renderMentionHint();
   return true;
+}
+
+// The individual's diseases a question names, selected disease first when it
+// is named; at most three (the server's limit).
+// The named diseases, selected first when named. A question naming just one
+// other disease usually relates it to what is on screen ("How do these
+// results compare with pancreatic cancer?"), so the selected disease joins it.
+function mentionedCombination(question, active) {
+  const named = diseasesMentioned(question, active).filter(mentionedDiseaseSelectable);
+  const others = named.filter((slug) => slug !== active);
+  if (named.includes(active)) return [active, ...others].slice(0, 3);
+  if (others.length >= 2) return others.slice(0, 3);
+  if (others.length === 1 && mentionedDiseaseSelectable(active)) return [active, others[0]];
+  return [];
+}
+
+// Wording that relates diseases; makes "ask together" the main choice.
+const COMPARISON_WORDING = /\b(?:compar\w*|relat\w*|link\w*|connect\w*|share[sd]?|sharing|common|overlap\w*|similar\w*|differ\w*|both|together|versus|vs)\b|비교|관련|연관|공통|겹치|차이|함께|둘\s*다/i;
+
+// Summarise any named disease that has none yet (in order), then ask with the
+// first disease selected and the others combined.
+async function askTogetherFromMentionHint(slugs) {
+  const question = pendingMention?.question;
+  if (!question || conversationBusy || slugs.length < 2) return;
+  for (const slug of slugs) {
+    if (summarisedDiseases.has(slug)) continue;
+    if (!(await selectDiseaseFromThread(slug))) return;
+    await generateSummary();
+    if (!summarisedDiseases.has(slug)) return; // the summary failed; its error is in the thread
+  }
+  if (!(await selectDiseaseFromThread(slugs[0]))) return;
+  $("user-input").value = question;
+  await sendFollowup({ confirmed: true, alsoDiseases: slugs.slice(1) });
 }
 
 async function askFromMentionHint(slug) {
@@ -1058,6 +1167,12 @@ function diseaseChipHtml(slug) {
   return `<button type="button" class="msg-disease-chip" data-disease="${escapeHtml(slug)}" title="${escapeHtml(t("showDiseaseEvidence"))}">${escapeHtml(diseaseLabel(slug))}</button>`;
 }
 
+// Diseases the individual has a model for (from the workspace's disease list).
+function selectableDiseaseSlugs() {
+  if (typeof workspaceState === "undefined" || typeof isDiseaseSelectable !== "function") return [];
+  return workspaceState.diseases.filter(isDiseaseSelectable).map((item) => item.slug);
+}
+
 // A divider marks where the selected disease changes in the thread. The one
 // at the end of the thread (the current disease) offers a summary when the
 // disease has none yet; dividers between restored messages are plain.
@@ -1093,20 +1208,70 @@ function removeTrailingDividers() {
   }
 }
 
-// Called whenever the selected disease or the thread changes: mark the
-// current disease at the end of the thread if the last message belongs to
-// another one, and keep the input's context hint in step.
+// Called whenever the selected disease or the thread changes. The end of the
+// thread shows the current disease when the last message belongs to another
+// one, and offers its summary while it has none: this is the only place to
+// start a summary, so it also appears in an empty conversation. Keeps the
+// input's context hint in step.
 function syncThreadDisease() {
   const chat = $("chat");
   syncChatInputContext();
   syncNewConversationButton();
-  if (!chat) return;
+  announceDashboardEvent("summaries-changed");
+  // A summary or answer in progress owns the end of the thread; the offer is
+  // re-synced when it finishes (setConversationBusy(false)).
+  if (!chat || conversationBusy) return;
   removeTrailingDividers();
-  if (!hasConversationHistory()) return;
+  // Only the end of the thread offers a summary (e.g. after a failed attempt).
+  chat.querySelectorAll(".chat-divider__summarise").forEach((button) => button.remove());
+  if (!currentIndividualId) return;
   const slug = getActiveDiseaseSlug();
-  if (lastThreadDisease() === slug) return;
+  const diseaseChanged = hasConversationHistory() && lastThreadDisease() !== slug;
+  const offerSummary = !summarisedDiseases.has(slug) && summaryAvailable(slug);
+  if (!diseaseChanged && !offerSummary) return;
   chat.appendChild(buildDiseaseDivider(slug));
   chat.scrollTop = chat.scrollHeight;
+}
+
+// Before the workspace has loaded the individual's diseases, the selected
+// disease is assumed to be summarisable, as the former header button did.
+function summaryAvailable(slug) {
+  if (typeof workspaceState === "undefined" || !workspaceState.diseases?.length) return true;
+  return selectableDiseaseSlugs().includes(slug);
+}
+
+// Frozen strip above the thread: one button per disease the individual has a
+// model for, a tick once summarised. A ticked disease's button selects it and
+// scrolls to its summary; any other only selects the disease, so summarising
+// stays a separate click on the thread's "Summarise" button. With a single
+// disease there is nothing to switch between, so the strip is hidden.
+function renderDiseaseStrip() {
+  const strip = $("chat-disease-strip");
+  if (!strip) return;
+  const slugs = currentIndividualId ? selectableDiseaseSlugs() : [];
+  strip.hidden = slugs.length < 2;
+  if (strip.hidden) {
+    strip.innerHTML = "";
+    return;
+  }
+  strip.setAttribute("aria-label", t("diseaseStripLabel"));
+  const active = getActiveDiseaseSlug();
+  strip.innerHTML = slugs.map((slug) => {
+    const done = summarisedDiseases.has(slug);
+    const label = diseaseLabel(slug);
+    const title = done ? t("diseaseStripGoToSummary")(label) : t("diseaseStripSelect")(label);
+    const classes = ["chat-disease-strip__chip", done ? "is-done" : "", slug === active ? "is-active" : ""].filter(Boolean).join(" ");
+    const tick = done ? `<span class="material-symbols-outlined" aria-hidden="true">check</span>` : "";
+    return `<button type="button" class="${classes}" data-strip-disease="${escapeHtml(slug)}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" aria-current="${slug === active ? "true" : "false"}"${conversationBusy ? " disabled" : ""}>${tick}<span>${escapeHtml(label)}</span></button>`;
+  }).join("");
+}
+
+async function openStripDisease(slug) {
+  if (!slug || conversationBusy) return;
+  if (!(await selectDiseaseFromThread(slug))) return;
+  if (!summarisedDiseases.has(slug)) return;
+  const row = $("chat")?.querySelector(`.msg-row[data-kind="summary"][data-disease="${CSS.escape(slug)}"]`);
+  row?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
 function markDiseaseSummarised(slug) {
@@ -1114,6 +1279,7 @@ function markDiseaseSummarised(slug) {
   document.querySelectorAll(".chat-divider__summarise").forEach((button) => {
     if (button.dataset.disease === slug) button.remove();
   });
+  announceDashboardEvent("summaries-changed");
   updateExportButtons();
 }
 
@@ -1148,6 +1314,7 @@ function syncThreadLabels() {
   });
   syncChatInputContext();
   syncNewConversationButton();
+  announceDashboardEvent("summaries-changed");
   if (currentReferences.length) renderReferencesList(currentReferences);
 }
 
@@ -1223,10 +1390,12 @@ async function restoreConversation(pid = currentIndividualId) {
     }
     previousDisease = message.disease || previousDisease;
     if (message.role === "user") {
-      addMessage("user", message.content, { disease: message.disease });
+      addMessage("user", message.content, { disease: message.disease, diseases: message.diseases });
     } else {
       addMessage("bot", message.content, {
         disease: message.disease,
+        diseases: message.diseases,
+        kind: message.type === "summary" ? "summary" : undefined,
         modelName: message.model || data.generation_model || activeModelName,
       });
     }
@@ -1239,9 +1408,10 @@ async function restoreConversation(pid = currentIndividualId) {
 
 function setConversationBusy(isBusy) {
   conversationBusy = isBusy;
-  document.querySelectorAll(".chat-divider__summarise, .mention-hint__ask").forEach((button) => {
+  document.querySelectorAll(".chat-divider__summarise, .mention-hint__ask, .chat-disease-strip__chip").forEach((button) => {
     button.disabled = isBusy;
   });
+  if (!isBusy) syncThreadDisease();
   syncNewConversationButton();
   announceDashboardEvent("busy-changed");
 }
@@ -1618,6 +1788,7 @@ function addMessage(role, text, options = {}) {
   const row = document.createElement("div");
   row.className = `msg-row ${role === "user" ? "user-row" : "bot-row"}`;
   if (options.disease) row.dataset.disease = options.disease;
+  if (options.kind) row.dataset.kind = options.kind;
 
   const bubble = document.createElement("div");
   bubble.className = `msg-bubble ${role}`;
@@ -1627,8 +1798,10 @@ function addMessage(role, text, options = {}) {
     const shouldShowModel = options.showModel !== false && modelName && modelName.toLowerCase() !== "ai";
     // The conversation belongs to one individual; each answer names the
     // disease whose context it used.
-    const individualLabel = options.disease
-      ? `<div class="msg-disease-row">${diseaseChipHtml(options.disease)}</div>`
+    // An answer to a question that combined diseases names all of them.
+    const chipSlugs = options.diseases?.length ? options.diseases : (options.disease ? [options.disease] : []);
+    const individualLabel = chipSlugs.length
+      ? `<div class="msg-disease-row">${chipSlugs.map(diseaseChipHtml).join("")}</div>`
       : "";
     const modelLabel = !shouldShowModel
       ? ""
@@ -1860,6 +2033,15 @@ function closeExportMenu() {
   btn.setAttribute("aria-expanded", "false");
 }
 
+function setPageSettingsOpen(open) {
+  const panel = $("page-settings");
+  const btn = $("page-settings-btn");
+  if (!panel || !btn) return;
+  panel.hidden = !open;
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) $("generation-model-select")?.focus();
+}
+
 function toggleExportMenu() {
   const menu = $("export-menu");
   if (!menu || menu.hidden) {
@@ -1878,11 +2060,28 @@ async function loadModels() {
       selectedGenerationModel = availableModels.default_generation || null;
     }
     populateGenerationModelSelect();
+    if (rerankerEnabled === null) rerankerEnabled = availableModels.reranker_default !== false;
+    syncRerankerToggle();
     // The selected option is the source of truth for requests and response labels.
     if (selectedGenerationModel) setActiveModelDisplay(selectedGenerationModel);
   } catch (e) {
     console.warn("Failed to load models:", e);
   }
+}
+
+function syncRerankerToggle() {
+  const btn = $("reranker-toggle");
+  if (!btn) return;
+  const on = rerankerEnabled !== false;
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.classList.toggle("is-off", !on);
+  const title = t(on ? "rerankerTitleOn" : "rerankerTitleOff");
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.onclick = () => {
+    rerankerEnabled = !(rerankerEnabled !== false);
+    syncRerankerToggle();
+  };
 }
 
 function setActiveModelDisplay(modelId) {
@@ -2115,16 +2314,9 @@ async function runTaskStream(startUrl, payload, { onProgress } = {}) {
 }
 
 function setLoading(isLoading) {
-  const headerSummaryBtn = $("header-generate-btn");
   const sendBtn = $("send-btn");
   const input = $("user-input");
 
-  if (headerSummaryBtn) {
-    headerSummaryBtn.disabled = isLoading;
-    headerSummaryBtn.innerHTML = isLoading
-      ? `<span class="loading-spinner"></span>${t("summaryLoading")}`
-      : t("generateSummary");
-  }
   if (sendBtn) sendBtn.disabled = isLoading;
   if (input) input.disabled = isLoading;
 }
@@ -2133,6 +2325,7 @@ function clearChat() {
   const chat = $("chat");
   if (!chat) return;
   chat.innerHTML = "";
+  syncThreadDisease();
   setStatus($("chat-status"), "");
 }
 
@@ -2692,6 +2885,7 @@ async function generateSummary() {
       gene_count: geneCount,
       language,
       model: selectedGenerationModel,
+      rerank: rerankerEnabled,
       session_id: activeSessionId,
     }, {
       onProgress: (message) => {
@@ -2713,6 +2907,7 @@ async function generateSummary() {
     
     addMessage("bot", summary.simple_summary || summary.summary || "(No summary returned)", {
       disease,
+      kind: "summary",
       modelName: selectedGenerationModel || activeModelName,
     });
     renderReferencesList(currentReferences);
@@ -2737,7 +2932,7 @@ async function generateSummary() {
 // ----------------------------
 // Follow-up chat
 // ----------------------------
-async function sendFollowup({ confirmed = false } = {}) {
+async function sendFollowup({ confirmed = false, alsoDiseases = [] } = {}) {
   const pid = currentIndividualId || getSelectedIndividualId();
   const q = ($("user-input").value || "").trim();
   const disease = getActiveDiseaseSlug();
@@ -2750,7 +2945,8 @@ async function sendFollowup({ confirmed = false } = {}) {
   if (hasConversationHistory() && lastThreadDisease() !== disease) {
     $("chat").appendChild(buildDiseaseDivider(disease, { offerSummary: false }));
   }
-  addMessage("user", q, { disease });
+  const diseases = alsoDiseases.length ? [disease, ...alsoDiseases] : null;
+  addMessage("user", q, { disease, diseases });
   $("user-input").value = "";
 
   $("send-btn").disabled = true;
@@ -2768,6 +2964,8 @@ async function sendFollowup({ confirmed = false } = {}) {
       session_id: activeSessionId,
       language: currentLanguage,
       model: selectedGenerationModel,
+      rerank: rerankerEnabled,
+      also_diseases: alsoDiseases,
     }, {
       onProgress: (message) => {
         appendLoadingBubbleLog(message);
@@ -2792,6 +2990,7 @@ async function sendFollowup({ confirmed = false } = {}) {
     appendBackendLogBox(backendLogHtml);
     addMessage("bot", res.answer || "(No answer returned)", {
       disease,
+      diseases,
       modelName: selectedGenerationModel || activeModelName,
     });
     rememberConversationSession(pid);
@@ -2800,7 +2999,7 @@ async function sendFollowup({ confirmed = false } = {}) {
     const backendLogHtml = captureLoadingBubbleLogHtml();
     removeLoadingBubble();
     appendBackendLogBox(backendLogHtml);
-    addMessage("bot", `⚠️ Error: ${e.message}`, { disease, showModel: false });
+    addMessage("bot", `⚠️ Error: ${e.message}`, { disease, diseases, showModel: false });
   } finally {
     $("send-btn").disabled = false;
     setConversationBusy(false);
@@ -2940,13 +3139,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     setCurrentIndividualLabel(currentIndividualId);
   }
   wireReferenceClicks();
-  $("header-generate-btn")?.addEventListener("click", generateSummary);
   $("new-conversation-btn")?.addEventListener("click", startNewConversation);
   $("send-btn").addEventListener("click", () => sendFollowup());
   $("user-input").addEventListener("input", () => {
     if (pendingMention && ($("user-input").value || "").trim() !== pendingMention.question) hideMentionHint();
   });
   $("mention-hint")?.addEventListener("click", (event) => {
+    const together = event.target.closest?.(".mention-hint__together[data-mention-together]");
+    if (together) {
+      void askTogetherFromMentionHint(together.dataset.mentionTogether.split(","));
+      return;
+    }
     const ask = event.target.closest?.(".mention-hint__ask[data-mention-disease]");
     if (ask) {
       void askFromMentionHint(ask.dataset.mentionDisease);
@@ -3008,6 +3211,11 @@ window.addEventListener("DOMContentLoaded", async () => {
 
 
   $("language-toggle-top")?.addEventListener("click", toggleLanguage);
+  document.querySelectorAll(".page-settings__option[data-language]").forEach((option) => {
+    option.addEventListener("click", () => {
+      if (option.dataset.language !== currentLanguage) applyLanguage(option.dataset.language);
+    });
+  });
   $("theme-toggle-top")?.addEventListener("click", toggleTheme);
   window.addEventListener("storage", (event) => {
     if (event.key === LANGUAGE_PREFERENCE_KEY && event.newValue) {
@@ -3057,6 +3265,21 @@ window.addEventListener("DOMContentLoaded", async () => {
     closeExportMenu();
   });
 
+  // The strip follows summaries, the selected disease and the language.
+  document.addEventListener("xprs:summaries-changed", renderDiseaseStrip);
+  $("chat-disease-strip")?.addEventListener("click", (e) => {
+    const chip = e.target?.closest?.(".chat-disease-strip__chip[data-strip-disease]");
+    if (chip) openStripDisease(chip.dataset.stripDisease);
+  });
+
+  $("page-settings-btn")?.addEventListener("click", () => {
+    setPageSettingsOpen($("page-settings")?.hidden !== false);
+  });
+  document.addEventListener("click", (e) => {
+    const wrap = document.querySelector(".page-settings-wrap");
+    if (wrap && !wrap.contains(e.target)) setPageSettingsOpen(false);
+  });
+
   document.addEventListener("click", (e) => {
     const picker = $("landing-picker");
     const overlay = $("landing-overlay");
@@ -3067,6 +3290,11 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if ($("page-settings") && !$("page-settings").hidden) {
+      setPageSettingsOpen(false);
+      $("page-settings-btn")?.focus();
+      return;
+    }
     const rareDetailOverlay = $("rare-detail-overlay");
     if (rareDetailOverlay && !rareDetailOverlay.hidden) {
       window.XPRSRareVariantDrawer?.close();
