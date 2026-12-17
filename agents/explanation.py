@@ -97,7 +97,100 @@ CALCULATION_QUESTION = re.compile(
 )
 
 
-def user_facing_wording_rules(disease_display_name: str, rare_variant_panel_available: bool = False) -> str:
+# Questions about continuous traits (decided 2026-12-17: follow-ups may use the
+# individual's trait PRS). Names follow the workspace's trait groups.
+TRAIT_QUESTION = re.compile(
+    r"\btraits?\b|cholesterol|\bLDL\b|\bHDL\b|triglycerid|lipid|glucose|HbA1c|blood\s+pressure|\bBMI\b|"
+    r"body\s+mass|\bheight\b|\bweight\b|waist|kidney|\beGFR\b|creatinine|liver|\bALT\b|\bAST\b|"
+    r"blood\s+count|platelet|ha?emoglobin|white\s+cell|uric\s+acid|calcium|C-reactive|\bCRP\b|"
+    r"형질|콜레스테롤|중성지방|혈압|혈당|체질량|키|체중|신장\s*기능|간\s*기능|혈소판|혈색소",
+    re.I,
+)
+
+TRAIT_GROUP_LABELS = {
+    "lipids": "Lipids", "glucose": "Glucose", "blood_pressure": "Blood pressure", "body_size": "Body size",
+    "kidney": "Kidney", "liver": "Liver", "blood_count": "Blood count",
+    "minerals_inflammation": "Minerals & inflammation", "other": "Other",
+}
+
+TRAIT_PRS_RULES = (
+    "This individual's continuous-trait PRS are listed under 'Continuous-trait PRS' below. Rules for them:\n"
+    "- Each is a genetically predicted trait level from its own PRS model, as a percentile within K-PREDICT. "
+    "They are not measured values: never call them measurements, lab results or this individual's actual levels.\n"
+    "- A higher percentile means a higher predicted level, which is not necessarily unfavourable.\n"
+    "- Keep them a separate line of evidence from the disease PRS and the rare-variant findings. Do not combine "
+    "them into one risk, and do not say a trait PRS explains, causes or confirms a disease result.\n"
+    "- Do not rank or compare percentiles across traits, or between a trait and a disease, as risk.\n"
+    "- State a biological relationship between a trait and a disease only when a cited paper in the evidence "
+    "supports it; otherwise say which trait results are listed and that this chat cannot link them from the "
+    "available evidence.\n"
+)
+
+TRAIT_PRS_UNAVAILABLE = (
+    "Continuous-trait PRS are not available to you. Never state or guess this individual's trait levels or "
+    "trait PRS; say that this chat cannot see them.\n"
+)
+
+
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def trait_profile_model_text(data: dict[str, Any] | None) -> str:
+    """Trait PRS percentiles for the model, grouped as in the workspace panel.
+
+    Input: kpredict_data.trait_overview() output ({"groups": [{"key", "traits":
+    [{"label", "applicable", "percentile"}]}]}). Percentiles are rounded to whole
+    numbers; traits without a result are left out. Returns "" when none apply.
+    """
+    lines = []
+    for group in (data or {}).get("groups") or []:
+        parts = []
+        for trait in group.get("traits") or []:
+            percentile = trait.get("percentile")
+            if not trait.get("applicable") or percentile is None:
+                continue
+            band = " (top 5%)" if percentile >= 95 else " (bottom 5%)" if percentile <= 5 else ""
+            parts.append(f"{trait.get('label')}: {_ordinal(round(percentile))} percentile{band}")
+        if parts:
+            lines.append(f"- {TRAIT_GROUP_LABELS.get(group.get('key'), str(group.get('key')).title())}: " + "; ".join(parts))
+    if not lines:
+        return ""
+    return (
+        "Genetically predicted levels (PRS percentile within K-PREDICT; each from its own model; not measured values):\n"
+        + "\n".join(lines)
+    )
+
+
+def rare_findings_rules(findings_shown: bool = False) -> str:
+    """Instructions that go with the gene-level rare-variant findings."""
+    return (
+        "This individual's rare-variant findings from the supplied K-PREDICT data are listed under "
+        "'Rare-variant findings' below, at gene level. "
+        + ("The reader sees the exact variants in a table directly above your answer; do not repeat that table. "
+           if findings_shown else "")
+        + "Base every statement about this individual's rare variants only on that list, and do not name, "
+        "guess or describe exact variants, positions or genotypes. If no finding is listed for this disease's "
+        "panel, say that none is recorded in the supplied data; never say the individual has no pathogenic "
+        "variants, because only supplied ClinVar pathogenic or likely pathogenic findings are recorded. "
+        "Keep rare findings and the PRS as separate lines of evidence and do not combine them into one risk "
+        "estimate. A carrier finding in a recessive gene is not by itself expected to cause disease. "
+        "If a finding lists a ClinGen Actionability report, you may say that such a report exists for that "
+        "gene and condition and name the interventions it covers, as a reference. Never recommend, suggest or "
+        "imply any of those interventions for this individual; say that such decisions belong to the treating "
+        "clinician and, where appropriate, genetic counselling. "
+        "Each ClinGen Actionability report lists its context (adult or pediatric). When a question asks "
+        "whether a label, context or entry applies to this individual, check the listed reports' contexts "
+        "and say what is actually listed. "
+        "If a Rare-Variant Track Methods Note is provided, use it to explain how findings were defined, "
+        "assigned to diseases and labelled.\n"
+    )
+
+
+def user_facing_wording_rules(
+    disease_display_name: str, rare_variant_panel_available: bool = False, traits_available: bool = False,
+) -> str:
     """Rules that keep prompt internals out of answers shown to clinicians.
 
     In clinician testing (2026-11-11), models wrote "the XPRS background does
@@ -120,6 +213,7 @@ def user_facing_wording_rules(disease_display_name: str, rare_variant_panel_avai
         "- This report contains the PRS percentile within its reference cohort, a PRS density plot, a gene-based "
         "Manhattan plot, the top and bottom gene contribution tables, and literature evidence for those genes"
         + (", plus a separate Rare Variant Analysis panel" if rare_variant_panel_available else "")
+        + (" and a Continuous traits panel of trait PRS percentiles" if traits_available else "")
         + ".\n"
         "- Reference only, not text to repeat: items this report never contains are confidence intervals, "
         "absolute or lifetime risk, survival curves, follow-up badges or flags, model performance metrics and "
@@ -158,8 +252,12 @@ class ExplanationAgent:
         rare_variant_panel_available: bool = False,
         reference_cohort_description: str = "",
         rare_findings_provider: Optional[Callable[[str], dict[str, Any]]] = None,
+        trait_profile_provider: Optional[Callable[[str], dict[str, Any]]] = None,
     ):
         self.llm = llm
+        # Returns kpredict_data.trait_overview() for an individual (K-PREDICT
+        # only); follow-ups send the percentiles, never to summaries.
+        self.trait_profile_provider = trait_profile_provider
         # True when the dashboard shows a Rare Variant Analysis panel for this
         # cohort (K-PREDICT).
         self.rare_variant_panel_available = rare_variant_panel_available
@@ -428,6 +526,8 @@ class ExplanationAgent:
         rare_findings_text: str = "",
         rare_findings_shown: bool = False,
         report_gene_order: str = "",
+        trait_profile_text: str = "",
+        trait_question: bool = False,
     ) -> str:
         output_language = "Korean" if normalize_output_language(language) == "ko" else "English"
         evidence_context = compact_ctx if compact_ctx else "(No evidence context available.)"
@@ -487,27 +587,7 @@ class ExplanationAgent:
         if rare_findings_text:
             # Clinical feedback #1: the chat should use the individual's rare
             # findings. They are supplied at gene level only.
-            methodology_instructions += (
-                "This individual's rare-variant findings from the supplied K-PREDICT data are listed under "
-                "'Rare-variant findings' below, at gene level. "
-                + ("The reader sees the exact variants in a table directly above your answer; do not repeat that table. "
-                   if rare_findings_shown else "")
-                + "Base every statement about this individual's rare variants only on that list, and do not name, "
-                "guess or describe exact variants, positions or genotypes. If no finding is listed for this disease's "
-                "panel, say that none is recorded in the supplied data; never say the individual has no pathogenic "
-                "variants, because only supplied ClinVar pathogenic or likely pathogenic findings are recorded. "
-                "Keep rare findings and the PRS as separate lines of evidence and do not combine them into one risk "
-                "estimate. A carrier finding in a recessive gene is not by itself expected to cause disease. "
-                "If a finding lists a ClinGen Actionability report, you may say that such a report exists for that "
-                "gene and condition and name the interventions it covers, as a reference. Never recommend, suggest or "
-                "imply any of those interventions for this individual; say that such decisions belong to the treating "
-                "clinician and, where appropriate, genetic counselling. "
-                "Each ClinGen Actionability report lists its context (adult or pediatric). When a question asks "
-                "whether a label, context or entry applies to this individual, check the listed reports' contexts "
-                "and say what is actually listed. "
-                "If a Rare-Variant Track Methods Note is provided, use it to explain how findings were defined, "
-                "assigned to diseases and labelled.\n"
-            )
+            methodology_instructions += rare_findings_rules(rare_findings_shown)
         elif rare_variant_question:
             # Clinician testing (D15) showed the model stating that no rare
             # variant was found when it had no rare-variant data.
@@ -518,6 +598,10 @@ class ExplanationAgent:
                 "those findings. If a Rare-Variant Track Methods Note is provided, use it to explain how findings "
                 "were defined, assigned to diseases and labelled, and what the data do or do not record.\n"
             )
+        if trait_profile_text:
+            methodology_instructions += TRAIT_PRS_RULES
+        elif trait_question:
+            methodology_instructions += TRAIT_PRS_UNAVAILABLE
         try:
             raw = self.llm.chat(
                 [
@@ -543,12 +627,13 @@ class ExplanationAgent:
                             "Do not use plain square brackets to display equations, and do not leave LaTeX fragments undelimited.\n\n"
                             f"{methodology_instructions}\n"
                             f"{SAFETY_RULES}\n\n"
-                            f"{user_facing_wording_rules(self.disease_display_name, self.rare_variant_panel_available)}\n\n"
+                            f"{user_facing_wording_rules(self.disease_display_name, self.rare_variant_panel_available, self.trait_profile_provider is not None)}\n\n"
                             f"Primary disease context: {self.disease_display_name}\n"
                             f"{reference_cohort_line}"
                             f"Largest valid reference number: {n_max}\n\n"
                             f"Background:\n{background}\n\n"
                             + (f"Rare-variant findings:\n{rare_findings_text}\n\n" if rare_findings_text else "")
+                            + (f"Continuous-trait PRS:\n{trait_profile_text}\n\n" if trait_profile_text else "")
                             + f"Evidence context:\n{evidence_context}\n\n"
                             f"Reference index:\n{reference_index}\n\n"
                             f"Question: {question}"
@@ -999,6 +1084,16 @@ class ExplanationAgent:
         return "\n\n".join(parts)
 
     MAX_RARE_FINDINGS_LISTED = 15
+
+    def _trait_profile_text(self, pid: str) -> str:
+        """The individual's trait PRS as model text, or "" when unavailable."""
+        if self.trait_profile_provider is None or not pid:
+            return ""
+        try:
+            return trait_profile_model_text(self.trait_profile_provider(pid))
+        except Exception as exc:
+            logging.warning("Trait PRS unavailable for the chat: %s", exc)
+            return ""
 
     def _rare_findings_data(self, pid: str) -> dict[str, Any] | None:
         """The individual's rare findings, or None when unavailable."""
@@ -2295,6 +2390,14 @@ class ExplanationAgent:
             else None
         )
         rare_findings_text = self._rare_findings_model_text(rare_data) if rare_data is not None else ""
+        # Trait PRS: for questions about this individual or about a trait,
+        # including ones the analysis files under another disease (an LDL question).
+        trait_question = bool(TRAIT_QUESTION.search(question))
+        trait_profile_text = (
+            self._trait_profile_text(pid)
+            if trait_question or patient_specific or asks_about_other_trait
+            else ""
+        )
         rare_findings_shown = False
         if rare_variant_question and rare_data is not None:
             # The exact findings are rendered by the server; the model gets the
@@ -2338,6 +2441,8 @@ class ExplanationAgent:
             report_gene_order=self._report_gene_order_text(
                 summary_context if (summary_context or {}).get("Report Payload") else base
             ),
+            trait_profile_text=trait_profile_text,
+            trait_question=trait_question,
         )
 
         if not answer:

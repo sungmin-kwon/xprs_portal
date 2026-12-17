@@ -14,6 +14,9 @@ Decided 2026-12-16 (phase 2 of the individual-centred chat):
   side-by-side of each disease's report genes at the top of the answer; the
   model states the separate-models caveat once, cites every literature
   statement, and does not present broad cancer hallmarks as shared biology.
+- Revised 2026-12-17 (after the lab meeting): combined answers also get the
+  individual's rare-variant findings (gene level, as single-disease follow-ups
+  do) and continuous-trait PRS percentiles, each a separate line of evidence.
 """
 
 from __future__ import annotations
@@ -25,7 +28,13 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from agents.evidence_assembly import PRIMARY_INTENT
-from agents.explanation import SAFETY_RULES, ExplanationAgent
+from agents.explanation import (
+    SAFETY_RULES,
+    TRAIT_PRS_RULES,
+    TRAIT_PRS_UNAVAILABLE,
+    ExplanationAgent,
+    rare_findings_rules,
+)
 from reference_utils import (
     extract_publication_id,
     merge_references_preserve_numbers,
@@ -62,7 +71,13 @@ CROSS_DISEASE_RULES = (
     "that the retrieved literature does not connect them, and stop.\n"
     "- A gene can raise the score for one disease and lower it for another; describe each direction as it is "
     "listed, without interpreting it as overall benefit or harm.\n"
-    "- Rare-variant findings are not included in this answer; do not state or imply anything about them."
+    "- A rare-variant finding in a gene linked to more than one of these diseases' panels is shared biology too; "
+    "say which panels it is listed for."
+)
+
+RARE_FINDINGS_UNAVAILABLE = (
+    "Rare-variant findings are not available to you. Never state or imply that this individual has, or does not "
+    "have, any rare or pathogenic variant; say that this chat cannot see those findings if asked.\n"
 )
 
 
@@ -257,6 +272,15 @@ def answer_cross_disease(
                         "cross_disease_slug": context.slug,
                     })
 
+    # Rare findings and trait PRS (K-PREDICT), through the selected disease's
+    # agent: its rare-findings list names the other panels each gene is on.
+    rare_data = primary._rare_findings_data(pid) if getattr(primary, "rare_findings_provider", None) else None
+    rare_text = primary._rare_findings_model_text(rare_data) if rare_data is not None else ""
+    trait_text = primary._trait_profile_text(pid) if getattr(primary, "trait_profile_provider", None) else ""
+    extra_rules = (rare_findings_rules(False) if rare_text else RARE_FINDINGS_UNAVAILABLE) + (
+        TRAIT_PRS_RULES if trait_text else TRAIT_PRS_UNAVAILABLE
+    )
+
     output_language = "Korean" if language == "ko" else "English"
     backgrounds = "\n\n".join(
         f"### {context.display_name}\n{context.background() or '(No summary text.)'}" for context in contexts
@@ -280,12 +304,14 @@ def answer_cross_disease(
                         f"Output language: {output_language}. If Korean, use consistent formal 존댓말.\n"
                         "Refer to the person as 'this individual'. Never mention internal inputs such as "
                         "'the summaries below' or 'the evidence context'.\n\n"
-                        f"{CROSS_DISEASE_RULES}\n\n{SAFETY_RULES}\n\n"
+                        f"{CROSS_DISEASE_RULES}\n\n{extra_rules}\n{SAFETY_RULES}\n\n"
                         f"Diseases in this question: {', '.join(names.values())}\n"
                         f"Largest valid reference number: {n_max}\n\n"
                         f"Summary of each disease for this individual:\n{backgrounds}\n\n"
                         f"Genes in more than one disease's report:\n{shared_genes_text(shared, names)}\n\n"
-                        "Evidence context:\n" + ("\n".join(evidence_lines) or "(No evidence context available.)") + "\n\n"
+                        + (f"Rare-variant findings:\n{rare_text}\n\n" if rare_text else "")
+                        + (f"Continuous-trait PRS:\n{trait_text}\n\n" if trait_text else "")
+                        + "Evidence context:\n" + ("\n".join(evidence_lines) or "(No evidence context available.)") + "\n\n"
                         f"Reference index:\n{reference_index}\n\n"
                         f"Question: {question}"
                     ),

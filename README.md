@@ -456,7 +456,10 @@ not be sent to Semantic Scholar or an externally hosted language model without
 an approved data-governance policy. The chatbot sends rare-variant findings at
 gene level only (gene, alert or carrier, consequence, ClinVar class and
 conditions) through the zero-data-retention route; exact variants, genotypes and
-positions stay on the server, which renders them for the reader.
+positions stay on the server, which renders them for the reader. Follow-up
+answers (single-disease and combined) also send the individual's
+continuous-trait PRS percentiles, rounded to whole numbers and labelled as
+genetic predictions; summaries send neither rare findings nor traits.
 
 ## License and attribution
 

@@ -217,6 +217,13 @@ def rare_findings_provider(data_root, disease: str):
     return lambda individual_id: rare_findings(data_root, individual_id=individual_id, disease=disease)
 
 
+def trait_profile_provider(data_root):
+    """Return a function giving one individual's trait PRS percentiles for the chat (K-PREDICT)."""
+    from kpredict_data import trait_overview
+
+    return lambda individual_id: trait_overview(data_root, individual_id)
+
+
 def _build_kpredict_expl_agent(
     bundle: dict[str, Any],
     model: str,
@@ -260,6 +267,7 @@ def _build_kpredict_expl_agent(
         minimize_sensitive_context=True,
         rare_variant_panel_available=True,
         rare_findings_provider=rare_findings_provider(data_root, disease_config.slug),
+        trait_profile_provider=trait_profile_provider(data_root),
         reference_cohort_description=(
             f"the {applicable_count(data_root, disease_config.slug):,} individuals in the K-PREDICT cohort "
             f"to whom the {disease_config.display_name} model applies; the percentile is this individual's "
