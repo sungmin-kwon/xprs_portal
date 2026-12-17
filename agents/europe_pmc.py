@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 import requests
 
+from config import LITERATURE_LIVE_SEARCH
 from reference_utils import (
     GENE_IDENTITY_POLICY_VERSION,
     ReferenceMetadataExtractor,
@@ -243,6 +244,9 @@ class EuropePMCAgent:
             return [row for row in cached.get("data", []) if isinstance(row, dict)]
 
         query = self._search_query(gene, phenotype)
+        if not LITERATURE_LIVE_SEARCH:
+            emit_progress(progress_callback, f'Live literature search is off; no Europe PMC request for "{query}"')
+            return []
         emit_progress(progress_callback, f'Sending query to Europe PMC: "{query}" (public API)')
         try:
             with self._request_lock:

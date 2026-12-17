@@ -83,6 +83,11 @@ LITERATURE_MINIMUM_PRIMARY_ELIGIBLE_DOCUMENTS = max(
     1,
     int(os.getenv("LITERATURE_MINIMUM_PRIMARY_ELIGIBLE_DOCUMENTS", "2")),
 )
+# Off = never contact Europe PMC or Semantic Scholar; summaries use only what is
+# already cached or indexed (e.g. literature pre-indexed from bulk files).
+LITERATURE_LIVE_SEARCH = os.getenv("LITERATURE_LIVE_SEARCH", "true").strip().lower() not in {
+    "0", "false", "no", "off",
+}
 EUROPE_PMC_GENERAL_LIMIT = max(1, int(os.getenv("EUROPE_PMC_GENERAL_LIMIT", "25")))
 EUROPE_PMC_PRIMARY_LIMIT = max(1, int(os.getenv("EUROPE_PMC_PRIMARY_LIMIT", "25")))
 EUROPE_PMC_NAMED_PHENOTYPE_LIMIT = max(
