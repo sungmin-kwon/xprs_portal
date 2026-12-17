@@ -63,6 +63,8 @@ class FakeExplanationAgent:
     FOLLOWUP_TIMEOUT = 60
     conversation_agent = None
     minimize_sensitive_context = True
+    rare_findings_provider = None
+    trait_profile_provider = None
 
     def __init__(self, phenotype: str, llm: FakeLLM):
         self.primary_phenotype = phenotype
@@ -147,6 +149,33 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(call["requested_phenotypes"], ["coronary artery disease"])
         self.assertEqual(call["disease_intent"], "primary_disease")
         self.assertIs(call["rerank"], False)
+
+
+class RareAndTraitTests(unittest.TestCase):
+    def test_combined_answer_gets_rare_findings_and_traits(self):
+        llm = FakeLLM("ok")
+        ctx = contexts(llm)
+        primary = ctx[0].agent
+        primary.rare_findings_provider = trait_provider = lambda _pid: {}
+        primary.trait_profile_provider = trait_provider
+        primary._rare_findings_data = lambda _pid: {"findings": "made up"}
+        primary._rare_findings_model_text = lambda _data: "- LDLR: panel alert; also linked to the Coronary Artery Disease panel"
+        primary._trait_profile_text = lambda _pid: "- Lipids: LDL cholesterol: 97th percentile (top 5%)"
+        answer_cross_disease(pid=PID, question="q", contexts=ctx, existing_references=[])
+        prompt = llm.prompts[0]
+        self.assertIn("Rare-variant findings:\n- LDLR: panel alert", prompt)
+        self.assertIn("Continuous-trait PRS:\n- Lipids: LDL cholesterol", prompt)
+        self.assertIn("Keep rare findings and the PRS as separate lines of evidence", prompt)
+        self.assertIn("They are not measured values", prompt)
+        self.assertNotIn("are not available to you", prompt)
+
+    def test_without_the_data_the_answer_must_not_guess(self):
+        llm = FakeLLM("ok")
+        answer_cross_disease(pid=PID, question="q", contexts=contexts(llm), existing_references=[])
+        prompt = llm.prompts[0]
+        self.assertIn("Rare-variant findings are not available to you", prompt)
+        self.assertIn("Continuous-trait PRS are not available to you", prompt)
+        self.assertNotIn("Rare-variant findings:\n", prompt)
 
 
 class CrossDiseaseRouteTests(unittest.TestCase):

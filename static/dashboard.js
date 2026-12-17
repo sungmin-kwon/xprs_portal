@@ -273,6 +273,15 @@ function syncPrivacyDisclosure() {
   if (disclosure) disclosure.hidden = !isPrivatePreview();
 }
 
+// Citation count to show, or null. Papers indexed from the NCBI bulk files
+// carry no count (stored as 0 or missing), so 0 is treated as unknown rather
+// than shown as "Cited 0". Number(null) is 0, hence the explicit checks.
+function knownCitationCount(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const count = Number(value);
+  return Number.isFinite(count) && count > 0 ? count : null;
+}
+
 function t(key) {
   const bundle = UI_TEXT[currentLanguage] || UI_TEXT.en;
   const fallback = UI_TEXT.en[key];
@@ -2359,7 +2368,7 @@ function renderReferencesList(refs) {
     const title = escapeHtml(r.title || "Untitled");
     const gene = escapeHtml(r.gene || "");
     const journal = escapeHtml(r.journal || "");
-    const citationCount = Number.isFinite(Number(r.citationCount)) ? Number(r.citationCount) : null;
+    const citationCount = knownCitationCount(r.citationCount);
     const phenotypeChips = renderPhenotypeChips(r.phenotype);
     const publicationLine = (journal || citationCount !== null)
       ? `<span class="ref-publication-line">${
@@ -2477,7 +2486,7 @@ function renderPaper(paper) {
   const journalBits = [
     paper?.journal ? `<span class="paper-meta__journal">${escapeHtml(paper.journal)}</span>` : "",
     paper?.year ? `<span class="paper-meta__year">${paper.year}</span>` : "",
-    Number.isFinite(Number(paper?.citationCount)) ? `<span class="paper-meta__citations">${escapeHtml(t("citedCount")(Number(paper.citationCount)))}</span>` : "",
+    knownCitationCount(paper?.citationCount) !== null ? `<span class="paper-meta__citations">${escapeHtml(t("citedCount")(knownCitationCount(paper.citationCount)))}</span>` : "",
   ].filter(Boolean).join('<span class="paper-meta__sep"> • </span>');
 
   panel.innerHTML = `
