@@ -332,7 +332,10 @@ The complete key-free template is in `.env.example`. The principal settings are:
 - `LITERATURE_MINIMUM_INTERACTIVE_ELIGIBLE_DOCUMENTS`
 - `RERANKER_ENABLED`, `RERANKER_MODEL`, `RERANKER_CANDIDATE_K`
 - `LITERATURE_LIVE_SEARCH` (default on): off means summaries use only literature
-  already cached or indexed, with no Europe PMC or Semantic Scholar requests
+  already cached or indexed, with no Europe PMC or Semantic Scholar requests.
+  `scripts/build_bulk_literature.py` pre-builds that index from the NCBI bulk
+  files (PubTator3, gene2pubmed) and batched PubMed abstracts, into a separate
+  Chroma folder; run `--help` for its stages
 - `RERANKER_BATCH_SIZE`, `RERANKER_MAX_LENGTH`
 - `SESSION_LOGGING_ENABLED`
 - `EPHEMERAL_SESSION_LIMIT`

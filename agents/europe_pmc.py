@@ -331,7 +331,7 @@ class EuropePMCAgent:
             genes = parse_metadata_list(paper.get("extracted_genes"))
             stable_slug = self._slug(publication_id)
             docs.append({
-                "id": f"literature::europe_pmc::{pool_type}::{phenotype_slug}::{gene}::{stable_slug}",
+                "id": f"literature::{self.source_name}::{pool_type}::{phenotype_slug}::{gene}::{stable_slug}",
                 "text": text,
                 "meta": {
                     "source": self.source_name,

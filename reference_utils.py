@@ -732,7 +732,7 @@ def build_reference_hit(
     meta = meta or {}
     if not text_has_usable_abstract(text):
         return None
-    if (meta.get("source") or "").strip().lower() in {"semanticscholar", "europe_pmc"} and not paper_gene_identity_is_valid(meta, gene):
+    if (meta.get("source") or "").strip().lower() in {"semanticscholar", "europe_pmc", "pubmed_bulk"} and not paper_gene_identity_is_valid(meta, gene):
         return None
     if has_zero_citation_count(meta):
         return None
