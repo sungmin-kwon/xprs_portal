@@ -127,6 +127,31 @@ class PaperTests(unittest.TestCase):
         general = build.select_pool_papers({"gene": "TOX3", "disease": None, "pmids": [333, 222, 111]}, papers, {})
         self.assertEqual([p["pmid"] for p in general], ["333", "111"])
 
+    def test_short_symbols_are_validated_by_the_gene_id_link(self):
+        myc = {"pmid": "444", "title": "MYC drives tumour growth", "abstract": "MYC amplification in a cohort.",
+               "citationCount": None}
+        no_symbol = {"pmid": "555", "title": "Oncogene study", "abstract": "No symbol named.", "citationCount": None}
+        chosen = build.select_pool_papers({"gene": "MYC", "disease": None, "pmids": [444, 555]},
+                                          {444: myc, 555: no_symbol}, {})
+        self.assertEqual([p["pmid"] for p in chosen], ["444"])
+        self.assertEqual(chosen[0]["gene_identity_method"], "ncbi_gene_id_link")
+        from reference_utils import paper_gene_identity_is_valid
+        self.assertTrue(paper_gene_identity_is_valid(chosen[0], "MYC"))
+        # A longer symbol keeps the portal's ordinary check.
+        self.assertFalse(build.accept_linked_short_symbol({"title": "ESR1", "abstract": ""}, "ESR1"))
+
+    def test_parallel_selection_matches_serial_order(self):
+        papers = build.parse_pubmed_xml(PUBMED_XML)
+        papers[333] = {**papers[111], "pmid": "333", "title": "TOX3 in tissue", "abstract": "TOX3 expression only."}
+        words = {(111, "breast_cancer"): {"breast carcinoma"}}
+        pools = [{"gene": "TOX3", "disease": None, "pmids": [333, 111]},
+                 {"gene": "TOX3", "disease": "breast_cancer", "pmids": [333, 111]},
+                 {"gene": "LPA", "disease": None, "pmids": [111]}]
+        serial = build.select_all_pools(pools, papers, words, workers=1)
+        parallel = build.select_all_pools(pools, papers, words, workers=2)
+        self.assertEqual([[p["pmid"] for p in s] for s in parallel], [["333", "111"], ["111"], []])
+        self.assertEqual(parallel, serial)
+
     def test_short_disease_words_are_ignored(self):
         self.assertFalse(build.names_disease({"title": "BC in a cohort", "abstract": ""}, {"bc"}))
 
