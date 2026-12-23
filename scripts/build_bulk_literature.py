@@ -10,13 +10,17 @@ and each saves its output under --work-dir, so a stage can be re-run alone:
               matched to the portal's disease names; printed for review
   candidates  ranked candidate papers per pool; animal-only papers dropped
   fetch       PubMed abstracts by PMID, 200 per request, at most 1 request per second
-  index       portal eligibility checks, then up to 25 papers per pool written to
-              --chroma-dir (a separate folder; the live server locks its own)
+  index       portal eligibility checks (--workers N runs them in parallel), then up to
+              25 papers per pool embedded and written to --chroma-dir (a separate
+              folder; the live server locks its own). Embeds on the GPU when torch
+              can see one: about 20 minutes for the full build on one RTX A5000.
 
 Decisions this follows (17 Dec): Level 1 pools (a general pool per gene, plus a
 disease pool where the gene is among that disease's summary genes); human genes
 only (16 Dec); abstracts via batched PubMed requests; papers whose experiments
 are only in animals are dropped. Papers carry no citation count (unknown, not 0).
+Gene symbols of three characters or fewer are validated by the NCBI gene-ID
+link instead of the live portal's LLM check (23 Dec).
 
 Usage:
   python scripts/build_bulk_literature.py --work-dir ~/xprs_literature_bulk <stage> [options]
@@ -25,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import json
 import logging
 import os
@@ -525,12 +530,14 @@ def stage_fetch(work: Path, max_requests: int | None = None, allow_daytime: bool
                 with urllib.request.urlopen(request, timeout=120) as response:
                     body = response.read()
                 break
-            except OSError as exc:
+            except (OSError, http.client.HTTPException) as exc:
+                # HTTPException covers responses NCBI cuts short (IncompleteRead), which
+                # are not OSErrors; on 17 Dec one ended a run 102 batches early.
                 logger.warning("batch %d attempt %d failed: %s", n, attempt + 1, exc)
                 time.sleep(5 * (attempt + 1))
         else:
             logger.error("batch %d failed three times; stopping (re-run to resume)", n)
-            return
+            raise SystemExit(1)
         with gzip.open(out_dir / f"batch_{n:05d}.xml.gz", "wb") as out:
             out.write(body)
         with open(ledger, "a") as handle:
@@ -612,6 +619,31 @@ def disease_words(work: Path, pmids: set[int], concept_to_disease: dict[str, str
     return words
 
 
+def accept_linked_short_symbol(paper: dict[str, Any], gene: str) -> bool:
+    """Validate a short gene symbol through the NCBI gene-ID link (decided 23 Dec 2026).
+
+    The portal treats symbols of three characters or fewer (MYC, LPA, ATM) as
+    possible acronyms: when an abstract names only the symbol, the live portal
+    asks an LLM whether it means the gene. Every bulk candidate is already linked
+    to this gene's NCBI Gene ID, by PubTator3's normaliser or by gene2pubmed
+    curation, which is that disambiguation. So a rejected short-symbol paper is
+    accepted when the symbol itself appears in its title or abstract.
+    """
+    from reference_utils import gene_identity_profile, text_mentions_gene
+
+    profile = gene_identity_profile(gene)
+    if not profile["requires_semantic_validation"] or paper.get("gene_identity_validated"):
+        return False
+    text = f"{paper.get('title') or ''}\n{paper.get('abstract') or ''}"
+    if not text_mentions_gene(text, gene):
+        return False
+    paper["extracted_genes"] = [profile["symbol"]]
+    paper["gene_identity_validated"] = True
+    paper["gene_identity_method"] = "ncbi_gene_id_link"
+    paper["entity_extraction_complete"] = True  # papers_to_docs keeps this result
+    return True
+
+
 def select_pool_papers(
     pool: dict[str, Any],
     papers: dict[int, dict[str, Any]],
@@ -633,6 +665,8 @@ def select_pool_papers(
             continue
         enriched, _ = extractor.enrich_papers([dict(papers[pmid])], seed_gene=pool["gene"])
         paper = enriched[0] if enriched else None
+        if paper:
+            accept_linked_short_symbol(paper, pool["gene"])
         if not paper or not literature_paper_is_eligible(paper, pool["gene"]):
             continue
         if pool["disease"] and not names_disease(paper, words.get((pmid, pool["disease"]), set())):
@@ -643,7 +677,43 @@ def select_pool_papers(
     return chosen
 
 
-def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None) -> None:
+_SELECTION_INPUTS: dict[str, Any] = {}
+
+
+def _select_in_worker(pool: dict[str, Any]) -> list[dict[str, Any]]:
+    return select_pool_papers(pool, _SELECTION_INPUTS["papers"], _SELECTION_INPUTS["words"])
+
+
+def _quiet_paper_check_logs() -> None:
+    # The portal logs one line per checked paper; at this scale that is noise and time.
+    logging.getLogger("reference_utils").setLevel(logging.WARNING)
+
+
+def select_all_pools(
+    pools: list[dict[str, Any]],
+    papers: dict[int, dict[str, Any]],
+    words: dict[tuple[int, str], set[str]],
+    workers: int = 1,
+) -> list[list[dict[str, Any]]]:
+    """select_pool_papers for every pool, in pool order, optionally in worker processes.
+
+    Workers are forked so they share the loaded abstracts instead of copying
+    them; results come back in the same order as a serial run.
+    """
+    _quiet_paper_check_logs()
+    if workers <= 1:
+        return [select_pool_papers(pool, papers, words) for pool in pools]
+    import multiprocessing
+
+    _SELECTION_INPUTS.update(papers=papers, words=words)
+    try:
+        with multiprocessing.get_context("fork").Pool(workers, initializer=_quiet_paper_check_logs) as runner:
+            return runner.map(_select_in_worker, pools, chunksize=8)
+    finally:
+        _SELECTION_INPUTS.clear()
+
+
+def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None, workers: int = 1) -> None:
     from agents.europe_pmc import EuropePMCAgent
     import numpy as np
 
@@ -664,8 +734,14 @@ def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None) ->
     words = disease_words(work, {pmid for pool in pools if pool["disease"] for pmid in pool["pmids"]}, concept_to_disease)
     logger.info("index: %d fetched papers, %d pools", len(papers), len(pools))
 
+    started = time.monotonic()
+    selections = select_all_pools(pools, papers, words, workers=workers)
+    logger.info("selection: %d pools in %.0f s with %d worker(s)", len(pools), time.monotonic() - started, workers)
+
     rag = RAGAgent(emb_model_name=EMB_MODEL_NAME, chroma_dir=str(chroma_dir),
                    collection_name=CHROMA_COLLECTION, reranker_enabled=False)
+    # SentenceTransformer picks the GPU when torch can see one (full precision, as the live server).
+    logger.info("embedding device: %s", rag._emb_model.device)
     builder = PubMedBulkDocs(cache_dir=None)
     report = {"pools": 0, "empty": 0, "documents": 0, "embedded": 0,
               "started": datetime.now(timezone.utc).isoformat(timespec="seconds")}
@@ -682,9 +758,8 @@ def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None) ->
                                metadatas=[d["meta"] for d in docs],
                                embeddings=[embeddings[d["text"]].tolist() for d in docs])
 
-    for n, pool in enumerate(pools, 1):
+    for n, (pool, chosen) in enumerate(zip(pools, selections), 1):
         phenotype = DISEASE_REGISTRY[pool["disease"]].primary_phenotype if pool["disease"] else None
-        chosen = select_pool_papers(pool, papers, words)
         docs = builder.papers_to_docs(pool["gene"], chosen, pool_type="phenotype" if phenotype else "general",
                                       phenotype=phenotype)
         for doc in docs:
@@ -722,6 +797,7 @@ def main(argv: list[str] | None = None) -> int:
     index = sub.add_parser("index")
     index.add_argument("--chroma-dir", type=Path, required=True, help="A new folder, not the live server's")
     index.add_argument("--limit-pools", type=int, help="Index only the first N pools (for a trial)")
+    index.add_argument("--workers", type=int, default=1, help="Processes for the paper checks (forked)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -737,7 +813,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.stage == "fetch":
         stage_fetch(work, max_requests=args.max_requests, allow_daytime=args.allow_daytime)
     elif args.stage == "index":
-        stage_index(work, args.chroma_dir.expanduser(), limit_pools=args.limit_pools)
+        stage_index(work, args.chroma_dir.expanduser(), limit_pools=args.limit_pools, workers=args.workers)
     return 0
 
 
