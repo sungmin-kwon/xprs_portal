@@ -112,6 +112,15 @@ class AdminDocumentBrowserTests(unittest.TestCase):
             {"type 2 diabetes": 1},
         )
 
+    def test_pool_counts_match_the_inventory(self):
+        counts = self.rag.pool_document_counts()
+        inventory = self.rag.document_inventory()
+        self.assertEqual(counts["document_count"], inventory["document_count"])
+        self.assertEqual(
+            [(g["gene"], g["pools"], g["phenotypes"]) for g in counts["genes"]],
+            [(g["gene"], g["pools"], g["phenotypes"]) for g in inventory["genes"]],
+        )
+
     def test_browse_is_gene_scoped_and_sorts_by_citations(self):
         result = self.rag.browse_documents(gene="GENE1")
         self.assertEqual(result["total"], 3)
