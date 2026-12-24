@@ -234,8 +234,20 @@ are downloaded to the user cache when not already available.
 
 ## Retrieval administration
 
-The unlinked `/admin/documents` page combines retrieval-coverage monitoring
-with the earlier gene-by-gene ChromaDB document browser. Its coverage table is
+The unlinked `/admin/documents` page browses the literature index gene by gene:
+each gene's pools (General first, then one per disease) with their papers,
+five at a time with "Show all" / "Show fewer", a filter for genes with empty
+disease pools, paper search, and a coverage-by-disease table. One paper can be
+removed from one pool after confirmation. For an index built from the NCBI bulk
+files, the page reads `pool_manifest.json`, which the build writes next to the
+Chroma files and which lists every pool built, empty ones included; for an
+older index, `scripts/build_bulk_literature.py manifest --chroma-dir DIR`
+writes it. Without a manifest the page shows only pools that have papers.
+
+The live-search tools described below moved to the unlinked `/admin/retrieval`
+page, linked from `/admin/documents` when `LITERATURE_LIVE_SEARCH` is on. That
+page combines retrieval-coverage monitoring with the earlier gene-by-gene
+ChromaDB document browser. Its coverage table is
 cohort-neutral: it reports every gene observed in a provider cache or ChromaDB,
 along with cached query responses, indexed documents, per-source query status,
 manual indexing or retry actions, and active cooldowns. It does not divide genes
@@ -268,11 +280,11 @@ returns vector embeddings. An administrator may delete one exact indexed
 Chroma record after confirmation; the provider cache is preserved, so the
 record can be evaluated and indexed again under the current eligibility rules.
 
-Set `XPRS_ADMIN_TOKEN` and open the page once as
+Set `XPRS_ADMIN_TOKEN` and open either page once as
 `/admin/documents#token=VALUE`. URL fragments are not transmitted in HTTP
 requests or access logs. The browser exchanges the fragment for an HTTP-only,
 same-site cookie and removes it from the visible URL. When no token is
-configured, the page and its APIs return 404.
+configured, both pages and their APIs return 404.
 
 ## Internal pilot evaluation
 

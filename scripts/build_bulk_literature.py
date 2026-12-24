@@ -14,6 +14,10 @@ and each saves its output under --work-dir, so a stage can be re-run alone:
               25 papers per pool embedded and written to --chroma-dir (a separate
               folder; the live server locks its own). Embeds on the GPU when torch
               can see one: about 20 minutes for the full build on one RTX A5000.
+              Also writes pool_manifest.json into --chroma-dir: every pool built,
+              including empty ones (the admin page shows these as gaps).
+  manifest    writes pool_manifest.json for an index built before the index stage
+              wrote one, counting each pool's documents in --chroma-dir
 
 Decisions this follows (17 Dec): Level 1 pools (a general pool per gene, plus a
 disease pool where the gene is among that disease's summary genes); human genes
@@ -713,6 +717,48 @@ def select_all_pools(
         _SELECTION_INPUTS.clear()
 
 
+def write_pool_manifest(work: Path, chroma_dir: Path, rows: list[dict[str, Any]], built: str) -> None:
+    """Record every pool in the index, empty ones included, next to the Chroma files.
+
+    `rows`: gene, gene_id, disease (slug or None), phenotype (the pool's phenotype string or None)
+    and documents (number written).
+    """
+    from literature_index import POOL_MANIFEST_NAME
+
+    ncbi = read_json(work / "ncbi_manifest.json") if (work / "ncbi_manifest.json").is_file() else {}
+    write_json(chroma_dir / POOL_MANIFEST_NAME, {
+        "source": "pubmed_bulk",
+        "pubtator_release": (ncbi.get("gene2pubtator3.gz") or {}).get("file_date"),
+        "built": built,
+        "pools": rows,
+    })
+
+
+def stage_manifest(work: Path, chroma_dir: Path) -> None:
+    """Write pool_manifest.json for an existing index from candidates.json and the index contents."""
+
+    import chromadb
+    from chromadb.config import Settings
+
+    from agents.rag import CHROMA_COLLECTION
+    from disease_registry import DISEASE_REGISTRY
+
+    collection = chromadb.PersistentClient(path=str(chroma_dir), settings=Settings(anonymized_telemetry=False)) \
+        .get_collection(CHROMA_COLLECTION)
+    metadatas = collection.get(where={"source": "pubmed_bulk"}, include=["metadatas"])["metadatas"]
+    counts = Counter((m.get("gene"), m.get("phenotype") if m.get("pool_type") == "phenotype" else None) for m in metadatas)
+    rows = []
+    for pool in read_json(work / "build" / "candidates.json")["pools"]:
+        phenotype = DISEASE_REGISTRY[pool["disease"]].primary_phenotype if pool["disease"] else None
+        rows.append({"gene": pool["gene"], "gene_id": pool["gene_id"], "disease": pool["disease"],
+                     "phenotype": phenotype, "documents": counts.get((pool["gene"], phenotype), 0)})
+    report_path = work / "build" / "index_report.json"
+    built = read_json(report_path).get("finished") if report_path.is_file() else None
+    write_pool_manifest(work, chroma_dir, rows, built)
+    logger.info("manifest: %d pools, %d empty, %d documents", len(rows),
+                sum(1 for r in rows if not r["documents"]), sum(r["documents"] for r in rows))
+
+
 def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None, workers: int = 1) -> None:
     from agents.europe_pmc import EuropePMCAgent
     import numpy as np
@@ -746,6 +792,7 @@ def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None, wo
     report = {"pools": 0, "empty": 0, "documents": 0, "embedded": 0,
               "started": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     batch: list[dict[str, Any]] = []
+    manifest_rows: list[dict[str, Any]] = []
     embeddings: dict[str, Any] = {}  # text -> vector; a paper in several pools is embedded once
 
     def write(docs: list[dict[str, Any]]) -> None:
@@ -764,6 +811,8 @@ def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None, wo
                                       phenotype=phenotype)
         for doc in docs:
             doc["meta"]["search_query"] = f"NCBI bulk files: gene {pool['gene_id']}" + (f", {pool['disease']}" if phenotype else "")
+        manifest_rows.append({"gene": pool["gene"], "gene_id": pool["gene_id"], "disease": pool["disease"],
+                              "phenotype": phenotype, "documents": len(docs)})
         report["pools"] += 1
         report["empty"] += not docs
         report["documents"] += len(docs)
@@ -777,6 +826,7 @@ def stage_index(work: Path, chroma_dir: Path, limit_pools: int | None = None, wo
         write(batch)
     report["finished"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     write_json(work / "build" / "index_report.json", report)
+    write_pool_manifest(work, chroma_dir, manifest_rows, report["finished"])
     logger.info("index done: %s", report)
 
 
@@ -798,6 +848,8 @@ def main(argv: list[str] | None = None) -> int:
     index.add_argument("--chroma-dir", type=Path, required=True, help="A new folder, not the live server's")
     index.add_argument("--limit-pools", type=int, help="Index only the first N pools (for a trial)")
     index.add_argument("--workers", type=int, default=1, help="Processes for the paper checks (forked)")
+    manifest = sub.add_parser("manifest")
+    manifest.add_argument("--chroma-dir", type=Path, required=True, help="An index built by the index stage")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -814,6 +866,8 @@ def main(argv: list[str] | None = None) -> int:
         stage_fetch(work, max_requests=args.max_requests, allow_daytime=args.allow_daytime)
     elif args.stage == "index":
         stage_index(work, args.chroma_dir.expanduser(), limit_pools=args.limit_pools, workers=args.workers)
+    elif args.stage == "manifest":
+        stage_manifest(work, args.chroma_dir.expanduser())
     return 0
 
 

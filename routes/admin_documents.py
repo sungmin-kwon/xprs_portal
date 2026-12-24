@@ -3,13 +3,16 @@ from __future__ import annotations
 import hmac
 import os
 import re
+import threading
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from config import EUROPE_PMC_CACHE_DIR, S2_CACHE_DIR, STATIC_DIR
+from config import CHROMA_DIR, EUROPE_PMC_CACHE_DIR, LITERATURE_LIVE_SEARCH, S2_CACHE_DIR, STATIC_DIR
+from disease_registry import DISEASE_REGISTRY
+from literature_index import build_index_overview, load_pool_manifest
 from retrieval_coverage import build_retrieval_coverage
 from runtime_agents import get_rag_agent, get_retrieval_admin_status, get_runtime_agents
 
@@ -45,14 +48,25 @@ def _require_admin_access(request: Request) -> None:
         raise HTTPException(status_code=404, detail="Not found")
 
 
-@router.get("/admin/documents", include_in_schema=False)
-def admin_documents_page():
+def _admin_page(name: str) -> FileResponse:
     if not os.getenv("XPRS_ADMIN_TOKEN", "").strip():
         raise HTTPException(status_code=404, detail="Not found")
     return FileResponse(
-        STATIC_DIR / "admin-documents.html",
+        STATIC_DIR / name,
         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"},
     )
+
+
+@router.get("/admin/documents", include_in_schema=False)
+def admin_documents_page():
+    """Literature index browser: genes, their pools and papers."""
+    return _admin_page("admin-documents.html")
+
+
+@router.get("/admin/retrieval", include_in_schema=False)
+def admin_retrieval_page():
+    """Live-search tools (manual queries, Semantic Scholar status), the earlier admin page."""
+    return _admin_page("admin-retrieval.html")
 
 
 @router.post("/api/admin/access", include_in_schema=False)
@@ -75,6 +89,31 @@ def document_inventory(request: Request, response: Response):
     _require_admin_access(request)
     response.headers["Cache-Control"] = "no-store"
     return get_rag_agent().document_inventory()
+
+
+# Reading every record's metadata takes ~10 s on the bulk index, so the overview is reused
+# until the number of records changes (a removal here, or a live-search addition).
+_overview_cache: dict[str, object] = {}
+_overview_lock = threading.Lock()
+
+
+@router.get("/api/admin/literature-index", include_in_schema=False)
+def literature_index_overview(request: Request, response: Response):
+    _require_admin_access(request)
+    response.headers["Cache-Control"] = "no-store"
+    rag = get_rag_agent()
+    with _overview_lock:
+        count = rag.document_count()
+        if _overview_cache.get("count") != count:
+            labels = {spec.primary_phenotype: spec.display_name for spec in DISEASE_REGISTRY.values()}
+            _overview_cache["overview"] = build_index_overview(
+                rag.pool_document_counts(),
+                load_pool_manifest(CHROMA_DIR),
+                disease_labels=labels,
+                live_search=LITERATURE_LIVE_SEARCH,
+            )
+            _overview_cache["count"] = count
+        return _overview_cache["overview"]
 
 
 @router.get("/api/admin/retrieval-coverage", include_in_schema=False)
@@ -136,7 +175,7 @@ def documents_for_gene(
     response: Response,
     gene: str = Query(min_length=1, max_length=64),
     pool: Literal["all", "general", "phenotype", "opentargets", "other"] = "all",
-    source: Literal["all", "europe_pmc", "semanticscholar"] = "all",
+    source: Literal["all", "europe_pmc", "semanticscholar", "pubmed_bulk"] = "all",
     phenotype: str = Query("", max_length=100),
     search: str = Query("", max_length=200),
     sort: Literal["citations_desc", "title", "pool"] = "citations_desc",

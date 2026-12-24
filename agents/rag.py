@@ -183,6 +183,39 @@ class RAGAgent:
         except (TypeError, ValueError):
             return None
 
+    def document_count(self) -> int:
+        """Number of records in the collection (cheap; no metadata is read)."""
+        return int(self._collection.count())
+
+    def pool_document_counts(self) -> Dict[str, Any]:
+        """Count documents per gene, by pool type and disease-pool phenotype.
+
+        The same shape as `document_inventory()` for those fields, without the per-paper
+        phenotype guessing, which takes most of its time on a large index.
+        """
+        metadata_rows = self._collection.get(include=["metadatas"]).get("metadatas") or []
+        genes: dict[str, dict[str, Counter[str]]] = {}
+        total = 0
+        for raw_metadata in metadata_rows:
+            metadata = dict(raw_metadata or {})
+            gene = str(metadata.get("gene") or "").strip()
+            if not gene:
+                continue
+            total += 1
+            row = genes.setdefault(gene, {"pools": Counter(), "phenotypes": Counter()})
+            pool = self._admin_pool_label(metadata)
+            row["pools"][pool] += 1
+            phenotype = str(metadata.get("phenotype") or "").strip()
+            if pool == "phenotype" and phenotype:
+                row["phenotypes"][phenotype] += 1
+        return {
+            "document_count": total,
+            "genes": [
+                {"gene": gene, "pools": dict(row["pools"]), "phenotypes": dict(row["phenotypes"])}
+                for gene, row in sorted(genes.items(), key=lambda item: item[0].casefold())
+            ],
+        }
+
     def document_inventory(self) -> Dict[str, Any]:
         """Summarize the read-only literature index for the admin browser.
 
@@ -304,6 +337,8 @@ class RAGAgent:
                     "title": title or "Untitled document",
                     "url": metadata.get("url"),
                     "journal": metadata.get("journal"),
+                    "year": metadata.get("year"),
+                    "pmid": metadata.get("pmid"),
                     "citation_count": self._citation_value(metadata),
                     "extracted_genes": metadata.get("extracted_genes"),
                     "extracted_phenotypes": metadata.get("extracted_phenotypes"),
