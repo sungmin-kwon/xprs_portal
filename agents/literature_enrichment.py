@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Iterator
 
+from config import LITERATURE_LIVE_SEARCH
+
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +153,10 @@ class LiteratureEnrichmentQueue:
         phenotype: str | None,
         primary_phenotype: str,
     ) -> bool:
+        # With live search off the worker could never send its request, so a queued job
+        # would only fail later and add log noise (bulk-index empty pools hit this often).
+        if not LITERATURE_LIVE_SEARCH:
+            return False
         status = self.s2.pagination_status(
             gene,
             phenotype,

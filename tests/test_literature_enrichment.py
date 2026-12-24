@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import queue
 import tempfile
 import threading
 import time
@@ -140,6 +141,43 @@ class SemanticScholarPaginationTests(unittest.TestCase):
             S2_ENRICHMENT_API_KEY_MIN_INTERVAL_SECONDS,
         )
         self.assertEqual([doc["id"] for doc in rag.upserted], ["paper-1"])
+
+    def _schedulable_queue(self):
+        class UncachedS2:
+            def __init__(self):
+                self.calls = 0
+            def pagination_status(self, *args, **kwargs):
+                self.calls += 1
+                return {}
+            def cached_papers(self, *args, **kwargs):
+                return []
+            def papers_to_docs(self, *args, **kwargs):
+                return []
+
+        enricher = LiteratureEnrichmentQueue.__new__(LiteratureEnrichmentQueue)
+        enricher.s2 = UncachedS2()
+        enricher._pending = set()
+        enricher._job_details = {}
+        enricher._pending_lock = threading.Lock()
+        enricher._jobs = queue.Queue()
+        return enricher
+
+    def test_nothing_is_queued_when_live_search_is_off(self):
+        enricher = self._schedulable_queue()
+        with patch("agents.literature_enrichment.LITERATURE_LIVE_SEARCH", False):
+            scheduled = enricher.schedule(gene="LOC1", pool_type="general", phenotype=None,
+                                          primary_phenotype="breast cancer")
+        self.assertFalse(scheduled)
+        self.assertEqual(enricher.s2.calls, 0)
+        self.assertTrue(enricher._jobs.empty())
+
+    def test_an_empty_pool_is_queued_when_live_search_is_on(self):
+        enricher = self._schedulable_queue()
+        with patch("agents.literature_enrichment.LITERATURE_LIVE_SEARCH", True):
+            scheduled = enricher.schedule(gene="LOC1", pool_type="general", phenotype=None,
+                                          primary_phenotype="breast cancer")
+        self.assertTrue(scheduled)
+        self.assertEqual(enricher._jobs.qsize(), 1)
 
     def test_queue_status_lists_the_active_request_before_the_backlog(self):
         enricher = LiteratureEnrichmentQueue.__new__(LiteratureEnrichmentQueue)
